@@ -2,7 +2,7 @@ import React, { useRef, useState } from 'react';
 import { Paperclip, Trash2 } from 'lucide-react';
 
 const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
-const allowedImageTypes = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif']);
+const allowedImageTypes = new Set(['image/jpeg', 'image/png']);
 
 interface EvidenceImageUploadProps {
   value: string;
@@ -82,8 +82,9 @@ export const EvidenceImageUpload: React.FC<EvidenceImageUploadProps> = ({
     if (!file) return;
 
     setError('');
-    if (!allowedImageTypes.has(file.type)) {
-      setError('Tệp minh chứng phải là ảnh JPEG, PNG, WebP hoặc GIF.');
+    const isJpgOrPng = allowedImageTypes.has(file.type) || /\.(jpe?g|png)$/i.test(file.name);
+    if (!isJpgOrPng) {
+      setError('Định dạng ảnh minh chứng chỉ hỗ trợ JPG hoặc PNG.');
       return;
     }
 
@@ -102,27 +103,39 @@ export const EvidenceImageUpload: React.FC<EvidenceImageUploadProps> = ({
   return (
     <div className="space-y-2">
       {value && (
-        <div className="flex items-start gap-3 rounded-lg border border-[var(--border)] bg-white p-2">
-          <img
-            src={value}
-            alt="Ảnh minh chứng xem trước"
-            className="h-16 w-16 rounded-md border border-slate-200 object-cover"
-          />
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-xs font-medium text-slate-700">{fileName || 'Ảnh minh chứng'}</p>
-            <p className="text-[11px] text-slate-500">Đã sẵn sàng tải lên</p>
+        <div className="flex items-center justify-between rounded-lg border border-blue-100 bg-blue-50/70 px-4 py-2.5 text-sm">
+          <div className="flex items-center gap-2 min-w-0">
+            <Paperclip className="h-4 w-4 text-[var(--color-primary)] shrink-0" />
+            <span className="truncate text-slate-700 font-medium">{fileName || 'minh-chung.jpg'}</span>
           </div>
-          <button
-            type="button"
-            onClick={() => {
-              setError('');
-              onRemove();
-            }}
-            className="rounded-md p-1 text-[var(--color-danger)] hover:bg-red-50"
-            aria-label="Xóa ảnh minh chứng"
-          >
-            <Trash2 className="h-4 w-4" />
-          </button>
+          <div className="flex items-center gap-3 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                if (value.startsWith('data:image/') || value.startsWith('blob:') || value.startsWith('http')) {
+                  const win = window.open();
+                  if (win) {
+                    win.document.write(`<img src="${value}" style="max-width:100%;height:auto;margin:auto;display:block;" />`);
+                  }
+                }
+              }}
+              className="font-semibold text-[var(--color-primary)] hover:underline text-sm"
+            >
+              Xem minh chứng
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setError('');
+                onRemove();
+              }}
+              className="text-slate-400 hover:text-red-500 p-1"
+              title="Xóa minh chứng"
+              aria-label="Xóa minh chứng"
+            >
+              <Trash2 className="h-4 w-4" />
+            </button>
+          </div>
         </div>
       )}
 
@@ -138,7 +151,7 @@ export const EvidenceImageUpload: React.FC<EvidenceImageUploadProps> = ({
           <input
             ref={inputRef}
             type="file"
-            accept="image/jpeg,image/png,image/webp,image/gif"
+            accept="image/jpeg,image/png"
             className="sr-only"
             aria-label={ariaLabel}
             disabled={isProcessing}

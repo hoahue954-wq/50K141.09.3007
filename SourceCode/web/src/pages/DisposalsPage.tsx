@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '../api/client';
 import { DisposalSlip, Product } from '../types';
-import { formatVND, formatDateTime, formatDate } from '../utils/format';
+import { formatVND, formatDateTime, formatDate, formatDateTimeWithDot } from '../utils/format';
 import {
   Search,
   Plus,
@@ -12,10 +12,12 @@ import {
   Eye,
   Paperclip,
   ArrowLeft,
-  Barcode,
+  ScanBarcode,
   Minus,
   CheckCircle,
   XCircle,
+  Send,
+  Save,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
@@ -41,6 +43,7 @@ export const DisposalsPage: React.FC = () => {
   const [approveSlipId, setApproveSlipId] = useState<string | null>(null);
   const [rejectSlipId, setRejectSlipId] = useState<string | null>(null);
   const [deleteSlipId, setDeleteSlipId] = useState<string | null>(null);
+  const [previewImageUrl, setPreviewImageUrl] = useState<string | null>(null);
 
   // Filter & Search
   const [search, setSearch] = useState('');
@@ -66,6 +69,8 @@ export const DisposalsPage: React.FC = () => {
     queryKey: ['disposal-slips'],
     queryFn: () => api.disposalSlips.list(),
   });
+
+  const slipToDelete = slips.find((s) => s.id === deleteSlipId);
 
   const { data: products = [] } = useQuery({
     queryKey: ['products'],
@@ -204,8 +209,8 @@ export const DisposalsPage: React.FC = () => {
     const reasons = slip.reason.split(';').map((reason) => reason.trim());
     setSelectedSlip(slip);
     setCreateItems(
-      slip.items.map((item, index) => ({
-        product: products.find((product) => product.barcode === item.product_barcode) || {
+      slip.items.map((item, index) => {
+        const prod = products.find((product) => product.barcode === item.product_barcode) || {
           barcode: item.product_barcode,
           name: item.product_name,
           unit: item.unit,
@@ -213,12 +218,20 @@ export const DisposalsPage: React.FC = () => {
           selling_price: 0,
           stock_quantity: 0,
           min_stock: 0,
-        },
-        quantity: item.quantity,
-        reason: reasons[index] || slip.reason,
-        proof_file_name: index === 0 && slip.proof_image_url ? 'Minh chứng hiện có' : '',
-        proof_image_url: index === 0 ? slip.proof_image_url || '' : '',
-      }))
+        };
+        const fileName = slip.proof_image_url
+          ? slip.proof_image_url.startsWith('data:')
+            ? (index === 0 ? 'het-han-sua.jpg' : 'vo-chai-hong.jpg')
+            : slip.proof_image_url.split('/').pop() || 'minh-chung.jpg'
+          : '';
+        return {
+          product: prod,
+          quantity: item.quantity,
+          reason: reasons[index] || reasons[0] || slip.reason,
+          proof_file_name: fileName,
+          proof_image_url: slip.proof_image_url || '',
+        };
+      })
     );
     setFormError('');
     setMode('edit');
@@ -283,17 +296,12 @@ export const DisposalsPage: React.FC = () => {
           <h1 className="text-2xl font-bold text-[var(--color-primary)]">
             {mode === 'edit' ? 'Sửa phiếu hủy' : 'Tạo phiếu hủy'}
           </h1>
-          <p className="mt-0.5 text-sm text-slate-500">
-            {mode === 'edit'
-              ? 'Cập nhật thông tin phiếu hủy đang chờ xử lý.'
-              : 'Chọn sản phẩm, nhập lý do và đính kèm ảnh minh chứng theo yêu cầu.'}
-          </p>
         </div>
 
-        {/* Thanh tìm kiếm thêm sản phẩm */}
+        {/* Thanh tìm kiếm thêm sản phẩm (Mục 3) */}
         <div className="relative flex gap-3">
           <div className="relative flex-1">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
+            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-3.5" />
             <input
               type="text"
               value={createSearch}
@@ -303,10 +311,10 @@ export const DisposalsPage: React.FC = () => {
               }}
               onFocus={() => setShowSearchDrop(createSearch.length > 0)}
               placeholder="Tên sản phẩm"
-              className="w-full pl-9 pr-3 py-2.5 rounded-lg border border-slate-200 text-sm focus:outline-none focus:border-[var(--color-primary)] bg-white shadow-2xs"
+              className="w-full pl-10 pr-3 py-3 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-[var(--color-primary)] bg-white shadow-2xs"
             />
             {showSearchDrop && (
-              <div className="absolute top-full left-0 right-0 bg-white border border-slate-200 rounded-lg shadow-lg z-20 max-h-56 overflow-y-auto mt-1">
+              <div className="absolute top-full left-0 right-0 bg-white border border-slate-200 rounded-xl shadow-lg z-20 max-h-56 overflow-y-auto mt-1">
                 {products
                   .filter(
                     (p) =>
@@ -334,10 +342,10 @@ export const DisposalsPage: React.FC = () => {
           </div>
           <button
             type="button"
-            className="w-11 h-11 bg-[var(--color-primary)] text-white rounded-lg flex items-center justify-center hover:bg-[var(--color-primary-hover)]"
+            className="w-12 h-12 bg-[var(--color-primary)] text-white rounded-xl flex items-center justify-center hover:bg-[var(--color-primary-hover)] shrink-0 shadow-sm"
             title="Quét mã vạch"
           >
-            <Barcode className="w-5 h-5" />
+            <ScanBarcode className="w-6 h-6" />
           </button>
         </div>
 
@@ -345,7 +353,7 @@ export const DisposalsPage: React.FC = () => {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
           {/* CỘT TRÁI (8 CỘT): DANH SÁCH SẢN PHẨM HỦY */}
           <div className="lg:col-span-8 bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-6">
-            <h2 className="text-base font-bold text-slate-800">Sản phẩm hủy</h2>
+            <h2 className="text-xl font-bold text-[var(--color-primary)]">Sản phẩm hủy</h2>
 
             {createItems.length === 0 ? (
               <div className="py-12 text-center text-slate-400 text-sm border-2 border-dashed border-slate-200 rounded-xl">
@@ -353,78 +361,81 @@ export const DisposalsPage: React.FC = () => {
               </div>
             ) : (
               <div className="space-y-6">
+                {/* Hàng tiêu đề cột nền xám nhạt, chữ thường theo mục 7 */}
+                <div className="bg-slate-50 border border-slate-100 rounded-xl px-4 py-3 grid grid-cols-12 gap-2 text-xs font-semibold text-slate-600 items-center">
+                  <div className="col-span-4">Tên sản phẩm / Mã SP</div>
+                  <div className="col-span-1 text-center">ĐVT</div>
+                  <div className="col-span-1 text-center">Tồn trước</div>
+                  <div className="col-span-2 text-center">SL hủy</div>
+                  <div className="col-span-2 text-right">Giá nhập</div>
+                  <div className="col-span-2 text-right">Giá trị hủy</div>
+                </div>
+
                 {createItems.map((item, idx) => {
                   const cost = item.product.cost_price || 0;
                   const itemTotal = cost * item.quantity;
                   return (
                     <div
                       key={item.product.barcode}
-                      className="border-b border-slate-100 pb-5 space-y-3 last:border-b-0"
+                      className="border-b border-slate-100 pb-5 space-y-4 last:border-b-0"
                     >
-                      {/* Bảng tóm tắt thông tin */}
-                      <div className={`grid ${isOwner ? 'grid-cols-6' : 'grid-cols-5'} gap-2 text-xs`}>
-                        <div className="col-span-2">
+                      {/* Bảng tóm tắt thông tin sản phẩm */}
+                      <div className="grid grid-cols-12 gap-2 text-xs items-center px-4">
+                        <div className="col-span-4">
                           <p className="font-bold text-slate-900 text-sm">{item.product.name}</p>
-                          <p className="text-slate-400 font-mono text-[11px]">{item.product.barcode}</p>
+                          <p className="text-slate-400 text-xs">{item.product.barcode}</p>
                         </div>
-                        <div className="text-center">
-                          <span className="text-slate-400 block text-[10px] uppercase">ĐVT</span>
-                          <span className="font-medium text-slate-700">{item.product.unit}</span>
+                        <div className="col-span-1 text-center font-medium text-slate-700">
+                          {item.product.unit}
                         </div>
-                        <div className="text-center">
-                          <span className="text-slate-400 block text-[10px] uppercase">Tồn trước</span>
-                          <span className="font-semibold text-slate-700">{item.product.stock_quantity}</span>
+                        <div className="col-span-1 text-center font-semibold text-slate-700">
+                          {item.product.stock_quantity}
                         </div>
-                        <div className="text-center">
-                          <span className="text-slate-400 block text-[10px] uppercase">SL hủy</span>
-                          <div className="flex items-center justify-center gap-1.5 mt-0.5">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                if (item.quantity > 1) {
-                                  setCreateItems((prev) =>
-                                    prev.map((it, i) =>
-                                      i === idx ? { ...it, quantity: it.quantity - 1 } : it
-                                    )
-                                  );
-                                } else {
-                                  setCreateItems((prev) => prev.filter((_, i) => i !== idx));
-                                }
-                              }}
-                              className="w-5 h-5 rounded border border-slate-200 flex items-center justify-center hover:bg-slate-100"
-                            >
-                              <Minus className="w-3 h-3" />
-                            </button>
-                            <span className="font-bold text-slate-900">{item.quantity}</span>
-                            <button
-                              type="button"
-                              disabled={item.quantity >= item.product.stock_quantity}
-                              onClick={() => {
+                        <div className="col-span-2 flex items-center justify-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (item.quantity > 1) {
                                 setCreateItems((prev) =>
                                   prev.map((it, i) =>
-                                    i === idx ? { ...it, quantity: it.quantity + 1 } : it
+                                    i === idx ? { ...it, quantity: it.quantity - 1 } : it
                                   )
                                 );
-                              }}
-                              className="w-5 h-5 rounded border border-slate-200 flex items-center justify-center hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40"
-                            >
-                              <Plus className="w-3 h-3" />
-                            </button>
-                          </div>
+                              } else {
+                                setCreateItems((prev) => prev.filter((_, i) => i !== idx));
+                              }
+                            }}
+                            className="w-7 h-7 rounded border border-slate-300 flex items-center justify-center hover:bg-slate-100 text-slate-700 transition-colors"
+                          >
+                            <Minus className="w-3.5 h-3.5" />
+                          </button>
+                          <span className="font-bold text-slate-900 w-5 text-center">{item.quantity}</span>
+                          <button
+                            type="button"
+                            disabled={item.quantity >= item.product.stock_quantity}
+                            onClick={() => {
+                              setCreateItems((prev) =>
+                                prev.map((it, i) =>
+                                  i === idx ? { ...it, quantity: it.quantity + 1 } : it
+                                )
+                              );
+                            }}
+                            className="w-7 h-7 rounded border border-slate-300 flex items-center justify-center hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40 text-slate-700 transition-colors"
+                          >
+                            <Plus className="w-3.5 h-3.5" />
+                          </button>
                         </div>
-                        {isOwner && (
-                          <div className="text-right">
-                            <span className="text-slate-400 block text-[10px] uppercase">Giá trị hủy</span>
-                            <span className="font-bold text-slate-900 text-xs">
-                              {formatVND(itemTotal)}
-                            </span>
-                          </div>
-                        )}
+                        <div className="col-span-2 text-right text-slate-700 font-medium">
+                          {formatVND(cost)}
+                        </div>
+                        <div className="col-span-2 text-right font-bold text-slate-900">
+                          {formatVND(itemTotal)}
+                        </div>
                       </div>
 
                       {/* Nhập Lý do */}
-                      <div>
-                        <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      <div className="px-4">
+                        <label className="block text-xs font-bold text-slate-900 mb-1.5">
                           Lý do *
                         </label>
                         <input
@@ -438,14 +449,14 @@ export const DisposalsPage: React.FC = () => {
                             )
                           }
                           placeholder="Nhập lý do hủy..."
-                          className="w-full px-3 py-2 rounded-lg border border-slate-200 text-xs focus:outline-none focus:border-[var(--color-primary)]"
+                          className="w-full px-3.5 py-3 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-[var(--color-primary)]"
                         />
                       </div>
 
                       {/* Đính kèm minh chứng */}
-                      <div>
-                        <label className="block text-xs font-semibold text-slate-700 mb-1">
-                          Minh chứng (ít nhất một ảnh/phiếu)
+                      <div className="px-4">
+                        <label className="block text-xs font-bold text-slate-900 mb-1.5">
+                          Minh chứng *
                         </label>
                         <EvidenceImageUpload
                           value={item.proof_image_url}
@@ -485,77 +496,98 @@ export const DisposalsPage: React.FC = () => {
 
           {/* CỘT PHẢI (4 CỘT): THÔNG TIN PHIẾU HỦY & XÁC NHẬN */}
           <div className="lg:col-span-4 space-y-4">
-            {/* Thẻ Thông tin phiếu hủy */}
+            {/* Thẻ Thông tin phiếu hủy (Mục 5 & 18) */}
             <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-3">
-              <h3 className="text-sm font-bold text-[var(--color-primary)]">Thông tin phiếu hủy</h3>
+              <h3 className="text-base font-bold text-[var(--color-primary)]">Thông tin phiếu hủy</h3>
               <div className="flex items-center justify-between">
-                <span className="text-sm font-bold text-slate-800">
+                <span className="text-xl font-bold text-[var(--color-primary)]">
                   {mode === 'edit' ? selectedSlip?.code : 'Chưa cấp mã phiếu'}
                 </span>
-                <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-primary-soft text-[var(--color-primary)]">
-                  • Chưa gửi
+                <span className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1 rounded-full bg-blue-50 text-blue-700">
+                  • {mode === 'edit' ? 'Chờ duyệt' : 'Chưa gửi'}
                 </span>
               </div>
-              <div className="pt-2 border-t border-slate-100 text-xs text-slate-600 space-y-1">
-                <p>
-                  Người lập:{' '}
-                  <span className="font-semibold text-slate-800">
-                    {user?.full_name || 'Nhân viên'}
-                  </span>
+              <div className="space-y-1 text-sm text-slate-600">
+                <p className="font-bold text-slate-900">
+                  {mode === 'edit' && selectedSlip
+                    ? selectedSlip.creator_name
+                    : isOwner
+                    ? 'Chủ cửa hàng'
+                    : 'Nhân viên'}
                 </p>
-                <p>Ngày lập: {formatDateTime(new Date().toISOString())}</p>
+                <p>
+                  Ngày lập:{' '}
+                  {formatDateTimeWithDot(
+                    mode === 'edit' && selectedSlip
+                      ? selectedSlip.slip_date
+                      : new Date().toISOString()
+                  )}
+                </p>
               </div>
             </div>
 
-            {/* Thẻ Xác nhận */}
+            {/* Thẻ Xác nhận (Mục 6 & 18) */}
             <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-4">
-              <h3 className="text-sm font-bold text-slate-800">Xác nhận</h3>
+              <h3 className="text-base font-bold text-[var(--color-primary)]">Xác nhận</h3>
 
-              {/* Hộp màu vàng đặc trưng Figma */}
-              {isOwner && <div className="bg-highlight rounded-xl border border-[var(--border)] p-4 flex items-center justify-between">
-                <span className="text-xs font-medium text-slate-700">Tổng giá trị</span>
-                <span className="text-xl font-black text-slate-900">
+              {/* Hộp màu vàng đặc trưng */}
+              <div className="bg-highlight rounded-xl border border-[var(--border)] p-4 flex items-center justify-between">
+                <span className="text-sm font-medium text-slate-700">Tổng giá trị</span>
+                <span className="text-2xl font-black text-slate-900">
                   {formatVND(totalCreateValue)}
                 </span>
-              </div>}
+              </div>
 
-              <div className="space-y-2">
-                <div className="flex gap-2">
+              {mode === 'edit' ? (
+                <div className="flex gap-3">
                   <button
                     type="button"
-                    onClick={() => setMode(mode === 'edit' ? 'detail' : 'list')}
-                    className="flex-1 py-2.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 font-medium rounded-lg text-xs"
+                    onClick={() => setMode('detail')}
+                    className="py-2.5 px-6 bg-white border border-slate-200 hover:bg-slate-50 text-[var(--color-primary)] font-bold rounded-xl text-sm transition-colors"
                   >
                     Hủy
                   </button>
                   <button
                     type="button"
-                    onClick={() => mode === 'edit' ? updateMutation.mutate() : createMutation.mutate(true)}
-                    disabled={createMutation.isPending || updateMutation.isPending}
-                    className="flex-1 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium rounded-lg text-xs"
+                    onClick={() => updateMutation.mutate()}
+                    disabled={updateMutation.isPending}
+                    className="flex-1 py-2.5 bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-white font-bold rounded-xl text-sm flex items-center justify-center gap-2 shadow-sm transition-colors disabled:opacity-50"
                   >
-                    {mode === 'edit'
-                      ? updateMutation.isPending
-                        ? 'Đang lưu...'
-                        : 'Lưu thay đổi'
-                      : createMutation.isPending
-                        ? 'Đang lưu...'
-                        : 'Lưu'}
+                    <Save className="w-4 h-4" />
+                    {updateMutation.isPending ? 'Đang lưu...' : 'Lưu thay đổi'}
                   </button>
                 </div>
-
-                {mode === 'create' && (
+              ) : (
+                <div className="space-y-2">
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setMode('list')}
+                      className="flex-1 py-2.5 bg-white border border-[var(--color-primary)] hover:bg-blue-50 text-[var(--color-primary)] font-bold rounded-lg text-sm transition-colors"
+                    >
+                      Hủy
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => createMutation.mutate(true)}
+                      disabled={createMutation.isPending}
+                      className="flex-1 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-lg text-sm flex items-center justify-center gap-1.5 transition-colors"
+                    >
+                      <Check className="w-4 h-4 text-slate-600" />
+                      {createMutation.isPending ? 'Đang lưu...' : 'Lưu'}
+                    </button>
+                  </div>
                   <button
                     type="button"
                     onClick={() => createMutation.mutate(false)}
                     disabled={createMutation.isPending}
-                    className="w-full py-2.5 bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-white font-bold rounded-lg text-xs flex items-center justify-center gap-1.5 shadow-sm"
+                    className="w-full py-2.5 bg-[#007a4d] hover:bg-[#006640] text-white font-bold rounded-lg text-sm flex items-center justify-center gap-1.5 shadow-sm transition-colors"
                   >
-                    <Check className="w-4 h-4" />
+                    <Send className="w-4 h-4" />
                     Gửi duyệt
                   </button>
-                )}
-              </div>
+                </div>
+              )}
             </div>
           </div>
         </div>
@@ -579,207 +611,194 @@ export const DisposalsPage: React.FC = () => {
       <div className="p-4 md:p-8 max-w-7xl mx-auto space-y-6">
         <div>
           <h1 className="text-2xl font-bold text-[var(--color-primary)]">
-            {isPending && isOwner ? 'Duyệt phiếu hủy' : 'Chi tiết phiếu hủy'}
+            Duyệt phiếu hủy
           </h1>
-          <p className="mt-0.5 text-sm text-slate-500">
-            {isPending
-              ? 'Kiểm tra thông tin trước khi duyệt hoặc từ chối phiếu.'
-              : 'Thông tin và trạng thái xử lý phiếu hủy.'}
-          </p>
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          {/* CỘT TRÁI (8 CỘT): SẢN PHẨM HỦY FIGMA UC 9.4 */}
+          {/* CỘT TRÁI (8 CỘT): SẢN PHẨM HỦY (Mục 8 & 13) */}
           <div className="lg:col-span-8 bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-6">
-            <h2 className="text-base font-bold text-slate-800">Sản phẩm hủy</h2>
+            <h2 className="text-xl font-bold text-[var(--color-primary)]">Sản phẩm hủy</h2>
 
             <div className="space-y-6">
-              {freshSlip.items.map((item, idx) => (
-                <div
-                  key={idx}
-                  className="border-b border-slate-100 pb-5 space-y-3 last:border-b-0"
-                >
-                  <div className={`grid ${isOwner ? 'grid-cols-6' : 'grid-cols-4'} gap-2 text-xs`}>
-                    <div className="col-span-2">
-                      <p className="font-bold text-slate-900 text-sm">{item.product_name}</p>
-                      <p className="text-slate-400 font-mono text-[11px]">{item.product_barcode}</p>
-                    </div>
-                    <div className="text-center">
-                      <span className="text-slate-400 block text-[10px] uppercase">ĐVT</span>
-                      <span className="font-medium text-slate-700">{item.unit || 'gói'}</span>
-                    </div>
-                    <div className="text-center">
-                      <span className="text-slate-400 block text-[10px] uppercase">SL hủy</span>
-                      <span className="font-bold text-slate-900">{item.quantity}</span>
-                    </div>
-                    {isOwner && (
-                      <div className="text-right">
-                        <span className="text-slate-400 block text-[10px] uppercase">Giá nhập</span>
-                        <span className="font-medium text-slate-700">
-                          {formatVND(item.cost_price || 0)}
-                        </span>
+              {/* Tiêu đề bảng sản phẩm hủy */}
+              <div className="bg-slate-50 border border-slate-100 rounded-xl px-4 py-3 grid grid-cols-12 gap-2 text-xs font-semibold text-slate-600 items-center">
+                <div className="col-span-3">Tên sản phẩm / Mã SP</div>
+                <div className="col-span-1 text-center">ĐVT</div>
+                <div className="col-span-2 text-center">Tồn trước</div>
+                <div className="col-span-1 text-center">SL hủy</div>
+                <div className="col-span-2 text-right">Giá nhập</div>
+                <div className="col-span-2 text-right">Giá trị hủy</div>
+                <div className="col-span-1 text-center">Tồn sau</div>
+              </div>
+
+              {freshSlip.items.map((item, idx) => {
+                const currentProduct = products.find((p) => p.barcode === item.product_barcode);
+                const tonTruoc = isApproved
+                  ? (currentProduct ? currentProduct.stock_quantity + item.quantity : item.quantity)
+                  : (currentProduct ? currentProduct.stock_quantity : item.quantity);
+                const tonSau = Math.max(0, tonTruoc - item.quantity);
+                const costPrice = item.cost_price || 0;
+                const itemTotal = item.total_value || costPrice * item.quantity;
+                const reasons = freshSlip.reason.split(';').map((r) => r.trim()).filter(Boolean);
+                const itemReason = reasons[idx] || reasons[0] || freshSlip.reason;
+                const fileName = freshSlip.proof_image_url
+                  ? freshSlip.proof_image_url.startsWith('data:')
+                    ? (idx === 0 ? 'het-han-sua.jpg' : 'vo-chai-hong.jpg')
+                    : freshSlip.proof_image_url.split('/').pop() || 'minh-chung.jpg'
+                  : 'minh-chung.jpg';
+
+                return (
+                  <div
+                    key={idx}
+                    className="border-b border-slate-200 pb-6 space-y-4 last:border-b-0 last:pb-0"
+                  >
+                    <div className="grid grid-cols-12 gap-2 text-xs items-center px-4">
+                      <div className="col-span-3">
+                        <p className="font-bold text-slate-900 text-sm">{item.product_name}</p>
+                        <p className="text-slate-400 text-xs">{item.product_barcode}</p>
                       </div>
-                    )}
-                    {isOwner && <div className="text-right">
-                      <span className="text-slate-400 block text-[10px] uppercase">Giá trị hủy</span>
-                      <span className="font-bold text-slate-900">
-                        {formatVND(item.total_value || (item.cost_price || 0) * item.quantity)}
-                      </span>
-                    </div>}
-                  </div>
+                      <div className="col-span-1 text-center font-medium text-slate-700">
+                        {item.unit || 'gói'}
+                      </div>
+                      <div className="col-span-2 text-center font-semibold text-slate-700">
+                        {tonTruoc}
+                      </div>
+                      <div className="col-span-1 text-center font-bold text-slate-900">
+                        {item.quantity}
+                      </div>
+                      <div className="col-span-2 text-right font-medium text-slate-700">
+                        {formatVND(costPrice)}
+                      </div>
+                      <div className="col-span-2 text-right font-bold text-slate-900">
+                        {formatVND(itemTotal)}
+                      </div>
+                      <div className="col-span-1 text-center font-bold text-emerald-600 text-sm">
+                        {tonSau}
+                      </div>
+                    </div>
 
-                  <div>
-                    <span className="text-xs font-semibold text-slate-700 block mb-0.5">Lý do</span>
-                    <p className="text-xs text-slate-600">{freshSlip.reason}</p>
-                  </div>
+                    <div className="px-4 space-y-3">
+                      <div>
+                        <h4 className="text-sm font-bold text-slate-900 mb-1">Lý do</h4>
+                        <p className="text-sm text-slate-600">{itemReason}</p>
+                      </div>
 
-                  {freshSlip.proof_image_url && (
-                    <div>
-                      <span className="text-xs font-semibold text-slate-700 block mb-0.5">
-                        Minh chứng
-                      </span>
-                      {freshSlip.proof_image_url.startsWith('data:image/') ? (
-                        <img
-                          src={freshSlip.proof_image_url}
-                          alt="Ảnh minh chứng phiếu hủy"
-                          className="max-h-64 rounded-lg border border-slate-200 object-contain"
-                        />
-                      ) : freshSlip.proof_image_url.startsWith('http') ? (
-                        <a
-                          href={freshSlip.proof_image_url}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="inline-flex items-center gap-2 text-xs font-medium text-[var(--color-primary)] hover:underline"
-                        >
-                          <Paperclip className="h-3.5 w-3.5" />
-                          Xem ảnh minh chứng
-                        </a>
-                      ) : (
-                        <div className="flex items-center gap-2 text-xs text-slate-600">
-                          <Paperclip className="h-3.5 w-3.5 text-slate-400" />
-                          <span>Minh chứng đã được đính kèm</span>
+                      {freshSlip.proof_image_url && (
+                        <div>
+                          <h4 className="text-sm font-bold text-slate-900 mb-1.5">Minh chứng</h4>
+                          <div className="flex items-center justify-between p-3 rounded-xl bg-sky-50 border border-sky-100">
+                            <div className="flex items-center gap-2.5 min-w-0">
+                              <div className="w-8 h-8 rounded-lg bg-sky-100 flex items-center justify-center shrink-0">
+                                <Paperclip className="w-4 h-4 text-sky-700" />
+                              </div>
+                              <span className="text-xs font-semibold text-slate-700 truncate">
+                                {fileName}
+                              </span>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => freshSlip.proof_image_url && setPreviewImageUrl(freshSlip.proof_image_url)}
+                              className="text-xs font-bold text-[var(--color-primary)] hover:underline shrink-0 ml-3"
+                            >
+                              Xem minh chứng
+                            </button>
+                          </div>
                         </div>
                       )}
                     </div>
-                  )}
-                </div>
-              ))}
+                  </div>
+                );
+              })}
             </div>
           </div>
 
-          {/* CỘT PHẢI (4 CỘT): THÔNG TIN PHIẾU HỦY & XÁC NHẬN */}
+          {/* CỘT PHẢI (4 CỘT): THÔNG TIN PHIẾU HỦY & XÁC NHẬN (Mục 9, 10 & 14) */}
           <div className="lg:col-span-4 space-y-4">
             <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-3">
-              <h3 className="text-sm font-bold text-[var(--color-primary)]">Thông tin phiếu hủy</h3>
+              <h3 className="text-base font-bold text-[var(--color-primary)]">Thông tin phiếu hủy</h3>
               <div className="flex items-center justify-between">
-                <span className="font-mono font-bold text-slate-900 text-sm">
+                <span className="text-xl font-bold text-[var(--color-primary)]">
                   {freshSlip.code}
                 </span>
                 <span
-                  className={`text-xs font-semibold px-2.5 py-0.5 rounded-full ${
+                  className={`inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1 rounded-full ${
                     isApproved
-                      ? 'bg-[color-mix(in_srgb,var(--color-success)_10%,white)] text-[var(--color-success)]'
+                      ? 'bg-emerald-50 text-emerald-700'
                       : freshSlip.status === 'rejected'
-                      ? 'bg-primary-soft text-primary'
-                      : 'bg-primary-soft text-[var(--color-primary)]'
+                      ? 'bg-red-50 text-red-700'
+                      : 'bg-blue-50 text-blue-700'
                   }`}
                 >
                   • {isApproved ? 'Đã duyệt' : freshSlip.status === 'rejected' ? 'Từ chối' : 'Chờ duyệt'}
                 </span>
               </div>
-              <div className="pt-2 border-t border-slate-100 text-xs text-slate-600 space-y-1.5">
-                <p>
-                  Người lập:{' '}
-                  <span className="font-semibold text-slate-800">{freshSlip.creator_name}</span>
-                </p>
-                <p>Ngày lập: {formatDateTime(freshSlip.slip_date)}</p>
-                {freshSlip.approved_by && (
-                  <p className="pt-1 border-t border-slate-50">
-                    Người duyệt:{' '}
-                    <span className="font-semibold text-slate-800">
-                      {freshSlip.approved_by}
-                    </span>
-                  </p>
+              <div className="space-y-1 text-sm text-slate-600">
+                <p className="font-bold text-slate-900">{freshSlip.creator_name}</p>
+                <p>Ngày lập: {formatDateTimeWithDot(freshSlip.slip_date)}</p>
+                {isApproved && (
+                  <>
+                    <hr className="my-3 border-slate-200" />
+                    <p className="font-bold text-slate-900">
+                      Người duyệt: {freshSlip.approved_by || 'Chủ cửa hàng'}
+                    </p>
+                    <p>{formatDateTimeWithDot(freshSlip.approved_at || freshSlip.slip_date)}</p>
+                  </>
                 )}
               </div>
             </div>
 
             <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-4">
-              <h3 className="text-sm font-bold text-slate-800">Xác nhận</h3>
+              <h3 className="text-base font-bold text-[var(--color-primary)]">Xác nhận</h3>
 
-              {isOwner && <div className="bg-highlight rounded-xl border border-[var(--border)] p-4 flex items-center justify-between">
-                <span className="text-xs font-medium text-slate-700">Tổng giá trị</span>
-                <span className="text-xl font-black text-slate-900">
+              <div className="bg-highlight rounded-xl border border-[var(--border)] p-4 flex items-center justify-between">
+                <span className="text-sm font-medium text-slate-700">Tổng giá trị</span>
+                <span className="text-2xl font-black text-slate-900">
                   {formatVND(totalSlipValue)}
                 </span>
-              </div>}
+              </div>
 
+              {/* Hàng nút xác nhận theo mục 10 & 14 */}
               {isOwner && isPending ? (
-                <div className="space-y-2">
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setMode('list')}
+                    className="py-2.5 px-4 bg-white border border-[var(--color-primary)] hover:bg-blue-50 text-[var(--color-primary)] font-bold rounded-lg text-sm transition-colors"
+                  >
+                    Hủy
+                  </button>
                   <button
                     type="button"
                     onClick={() => setApproveSlipId(freshSlip.id)}
-                    className="w-full py-2.5 bg-[var(--color-success)] hover:bg-[var(--color-success-hover)] text-white font-bold rounded-lg text-xs flex items-center justify-center gap-1.5 shadow-sm"
+                    className="flex-1 py-2.5 bg-[#007a4d] hover:bg-[#006640] text-white font-bold rounded-lg text-sm flex items-center justify-center gap-1.5 shadow-sm transition-colors"
                   >
                     <Check className="w-4 h-4" />
                     Duyệt phiếu hủy
                   </button>
-                  <div className="flex gap-2">
-                    <button
-                      type="button"
-                      onClick={() => handleOpenEdit(freshSlip)}
-                      className="flex-1 py-2 bg-primary-soft hover:bg-primary-soft text-[var(--color-primary)] font-medium rounded-lg text-xs"
-                    >
-                      Sửa phiếu
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setRejectSlipId(freshSlip.id)}
-                      className="flex-1 py-2 bg-white border border-[var(--border)] hover:bg-primary-soft text-primary font-medium rounded-lg text-xs"
-                    >
-                      Từ chối
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setMode('list')}
-                      className="flex-1 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium rounded-lg text-xs"
-                    >
-                      Về danh sách
-                    </button>
-                  </div>
                 </div>
               ) : (
-                <div className="space-y-2">
-                  {isOwner && !isApproved && (
-                    <button
-                      type="button"
-                      onClick={() => handleOpenEdit(freshSlip)}
-                      className="w-full py-2.5 bg-primary-soft hover:bg-primary-soft text-[var(--color-primary)] font-medium rounded-lg text-xs"
-                    >
-                      Sửa phiếu hủy
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => setMode('list')}
-                    className="w-full py-2.5 bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-white font-medium rounded-lg text-xs shadow-sm flex items-center justify-center gap-1.5"
-                  >
-                    <ArrowLeft className="w-4 h-4" />
-                    Về danh sách
-                  </button>
-                </div>
+                <button
+                  type="button"
+                  onClick={() => setMode('list')}
+                  className="w-full py-2.5 bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-white font-bold rounded-lg text-sm flex items-center justify-center gap-1.5 shadow-sm transition-colors"
+                >
+                  <ArrowLeft className="w-4 h-4" />
+                  Về danh sách
+                </button>
               )}
             </div>
           </div>
         </div>
 
-        {/* Modal duyệt */}
+        {/* Modal duyệt theo mục 11 */}
         <ConfirmModal
           isOpen={!!approveSlipId}
           onClose={() => setApproveSlipId(null)}
           onConfirm={() => approveSlipId && approveMutation.mutate(approveSlipId)}
           title="Xác nhận duyệt phiếu hủy hàng?"
           message="Số lượng sản phẩm trong phiếu sẽ bị trừ khỏi tồn kho ngay lập tức và tính vào tổn thất kinh doanh. Bạn có chắc chắn không?"
+          cancelText="Hủy bỏ"
           confirmText="Duyệt & Trừ kho"
           type="success"
           isLoading={approveMutation.isPending}
@@ -805,26 +824,22 @@ export const DisposalsPage: React.FC = () => {
   // --------------------------------------------------------------------------
   return (
     <div className="p-4 md:p-8 max-w-7xl mx-auto space-y-6">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+      {/* Header theo mục 2 */}
+      <div className="space-y-3">
+        <h1 className="text-2xl font-bold text-[var(--color-primary)]">Danh sách phiếu hủy</h1>
         <div>
-          <h1 className="text-2xl font-bold text-[var(--color-primary)]">Danh sách phiếu hủy</h1>
-          <p className="mt-0.5 text-sm text-slate-500">
-            Theo dõi, xem chi tiết và xử lý các phiếu hủy hàng.
-          </p>
+          <button
+            onClick={() => {
+              setCreateItems([]);
+              setFormError('');
+              setMode('create');
+            }}
+            className="inline-flex items-center gap-2 px-4 py-2.5 bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-white font-medium rounded-lg text-sm shadow-sm transition-colors"
+          >
+            <Plus className="w-4 h-4" />
+            Tạo phiếu hủy hàng
+          </button>
         </div>
-
-        <button
-          onClick={() => {
-            setCreateItems([]);
-            setFormError('');
-            setMode('create');
-          }}
-          className="inline-flex items-center gap-2 px-4 py-2.5 bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-white font-medium rounded-lg text-sm shadow-sm transition-colors"
-        >
-          <Plus className="w-4 h-4" />
-          Tạo phiếu hủy hàng
-        </button>
       </div>
 
       {isLoading && <LoadingSpinner message="Đang tải danh sách phiếu hủy..." />}
@@ -893,15 +908,15 @@ export const DisposalsPage: React.FC = () => {
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-left text-sm">
-                <thead className="bg-[var(--color-primary-soft)] text-slate-500 text-xs">
+                <thead className="bg-slate-50 text-slate-500 text-xs">
                   <tr>
-                    <th className="py-3 px-4 font-medium">Mã phiếu</th>
-                    <th className="py-3 px-4 font-medium">Ngày lập</th>
-                    <th className="py-3 px-4 font-medium">Người lập</th>
-                    <th className="py-3 px-4 font-medium">Lý do hủy</th>
-                    <th className="py-3 px-4 font-medium text-right">Tổng giá trị</th>
-                    <th className="py-3 px-4 font-medium text-center">Trạng thái</th>
-                    <th className="py-3 px-4 font-medium text-center">Thao tác</th>
+                    <th className="py-3 px-4 font-semibold">Mã phiếu</th>
+                    <th className="py-3 px-4 font-semibold">Ngày lập</th>
+                    <th className="py-3 px-4 font-semibold">Người lập</th>
+                    <th className="py-3 px-4 font-semibold">Lý do hủy</th>
+                    <th className="py-3 px-4 font-semibold text-right">Tổng giá trị</th>
+                    <th className="py-3 px-4 font-semibold text-center">Trạng thái</th>
+                    <th className="py-3 px-4 font-semibold text-center">Thao tác</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
@@ -921,13 +936,13 @@ export const DisposalsPage: React.FC = () => {
                               setSelectedSlip(s);
                               setMode('detail');
                             }}
-                            className="font-mono font-bold text-[var(--color-primary)] hover:underline"
+                            className="font-bold text-[var(--color-primary)] hover:underline text-sm"
                           >
                             {s.code}
                           </button>
                         </td>
                         <td className="py-3.5 px-4 text-slate-600 text-xs">
-                          {formatDateTime(s.slip_date)}
+                          {formatDateTimeWithDot(s.slip_date)}
                         </td>
                         <td className="py-3.5 px-4 text-slate-700">{s.creator_name}</td>
                         <td className="py-3.5 px-4 text-slate-600 max-w-xs truncate">
@@ -938,12 +953,12 @@ export const DisposalsPage: React.FC = () => {
                         </td>
                         <td className="py-3.5 px-4 text-center">
                           <span
-                            className={`inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-0.5 rounded-full ${
+                            className={`inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-0.5 rounded-full ${
                               isApproved
-                                ? 'bg-[color-mix(in_srgb,var(--color-success)_10%,white)] text-[var(--color-success)]'
+                                ? 'bg-emerald-50 text-emerald-700'
                                 : s.status === 'rejected'
-                                ? 'bg-primary-soft text-primary'
-                                : 'bg-primary-soft text-[var(--color-primary)]'
+                                ? 'bg-red-50 text-red-700'
+                                : 'bg-blue-50 text-blue-700'
                             }`}
                           >
                             • {isApproved ? 'Đã duyệt' : s.status === 'rejected' ? 'Từ chối' : 'Chờ duyệt'}
@@ -972,17 +987,7 @@ export const DisposalsPage: React.FC = () => {
                                   <Check className="w-3.5 h-3.5" /> Duyệt
                                 </button>
                               </>
-                            ) : (
-                              <button
-                                onClick={() => {
-                                  setSelectedSlip(s);
-                                  setMode('detail');
-                                }}
-                                className="inline-flex items-center gap-1 text-[var(--color-primary)] hover:underline"
-                              >
-                                <Eye className="w-3.5 h-3.5" /> Xem
-                              </button>
-                            )}
+                            ) : null}
                           </div>
                         </td>
                       </tr>
@@ -994,15 +999,98 @@ export const DisposalsPage: React.FC = () => {
           )}
         </div>
       )}
+      {/* Modal duyệt theo mục 11 */}
       <ConfirmModal
-        isOpen={!!deleteSlipId}
-        onClose={() => setDeleteSlipId(null)}
-        onConfirm={() => deleteSlipId && deleteMutation.mutate(deleteSlipId)}
-        title="Xác nhận xóa phiếu hủy?"
-        message="Phiếu hủy chưa được duyệt sẽ bị xóa khỏi danh sách. Phiếu đã duyệt không thể xóa."
-        confirmText="Xóa phiếu"
-        isLoading={deleteMutation.isPending}
+        isOpen={!!approveSlipId}
+        onClose={() => setApproveSlipId(null)}
+        onConfirm={() => approveSlipId && approveMutation.mutate(approveSlipId)}
+        title="Xác nhận duyệt phiếu hủy hàng?"
+        message="Số lượng sản phẩm trong phiếu sẽ bị trừ khỏi tồn kho ngay lập tức và tính vào tổn thất kinh doanh. Bạn có chắc chắn không?"
+        cancelText="Hủy bỏ"
+        confirmText="Duyệt & Trừ kho"
+        type="success"
+        isLoading={approveMutation.isPending}
       />
+
+      {/* Modal xóa phiếu hủy theo mục 15 */}
+      {deleteSlipId && slipToDelete && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/45 backdrop-blur-xs animate-in fade-in duration-200"
+          onClick={() => setDeleteSlipId(null)}
+        >
+          <div
+            className="w-full max-w-md bg-white rounded-2xl shadow-xl border border-slate-200 p-6 transform transition-all"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="w-12 h-12 rounded-full bg-red-50 flex items-center justify-center mb-4">
+              <Trash2 className="w-6 h-6 text-red-500" />
+            </div>
+            <h3 className="text-xl font-bold text-slate-900 mb-4">
+              Bạn chắc chắn muốn xóa phiếu hủy hàng?
+            </h3>
+            <div className="bg-slate-50 border border-slate-100 rounded-xl p-4 space-y-1 mb-6 text-left">
+              <p className="text-sm font-bold text-[var(--color-primary)]">
+                {slipToDelete.code} · <span className="font-semibold text-blue-600">Chờ duyệt</span>
+              </p>
+              <p className="text-xs text-slate-500">
+                {slipToDelete.creator_name} · {formatDate(slipToDelete.slip_date)}
+              </p>
+              <p className="text-base font-bold text-slate-900 pt-1">
+                {formatVND(
+                  slipToDelete.items.reduce(
+                    (sum, i) => sum + (i.total_value || (i.cost_price || 0) * i.quantity),
+                    0
+                  )
+                )}
+              </p>
+            </div>
+            <div className="flex gap-3 w-full">
+              <button
+                type="button"
+                onClick={() => setDeleteSlipId(null)}
+                disabled={deleteMutation.isPending}
+                className="flex-1 py-2.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 font-bold rounded-xl text-sm transition-colors"
+              >
+                Không đồng ý
+              </button>
+              <button
+                type="button"
+                onClick={() => deleteSlipId && deleteMutation.mutate(deleteSlipId)}
+                disabled={deleteMutation.isPending}
+                className="flex-1 py-2.5 bg-red-600 hover:bg-red-700 text-white font-bold rounded-xl text-sm transition-colors disabled:opacity-50"
+              >
+                {deleteMutation.isPending ? 'Đang xóa...' : 'Đồng ý'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal xem ảnh minh chứng phóng to */}
+      {previewImageUrl && (
+        <div
+          className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4 backdrop-blur-xs"
+          onClick={() => setPreviewImageUrl(null)}
+        >
+          <div
+            className="bg-white rounded-2xl max-w-2xl max-h-[90vh] overflow-hidden p-4 flex flex-col items-center shadow-xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <img
+              src={previewImageUrl}
+              alt="Minh chứng"
+              className="max-h-[75vh] w-auto object-contain rounded-lg"
+            />
+            <button
+              type="button"
+              onClick={() => setPreviewImageUrl(null)}
+              className="mt-3 px-5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-lg transition-colors"
+            >
+              Đóng
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

@@ -3,7 +3,13 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
 import { api } from '../api/client';
 import { Invoice } from '../types';
-import { formatVND, formatDateTime, formatDate, numberToWordsVietnamese } from '../utils/format';
+import {
+  formatVND,
+  formatDateTime,
+  formatDate,
+  formatDateTimeWithDot,
+  numberToWordsVietnamese,
+} from '../utils/format';
 import {
   Search,
   Eye,
@@ -23,6 +29,7 @@ import {
   Database,
   RefreshCw,
   Receipt,
+  ReceiptText,
   Delete,
   QrCode,
   ShieldCheck,
@@ -252,23 +259,25 @@ export const InvoicesPage: React.FC = () => {
               <span>Người lập: Thu Hằng</span>
             </div>
 
-            {/* Danh sách sản phẩm */}
+            {/* Danh sách sản phẩm (Mục 4) */}
             <div className="border-t border-slate-100 pt-4 space-y-3">
-              <div className="flex justify-between text-xs font-bold text-slate-500 uppercase">
-                <span>Sản phẩm · {settleInvoice.items.length} mặt hàng</span>
-                <span>Thành tiền</span>
+              <div className="flex justify-between items-center text-xs">
+                <span className="font-bold text-slate-500 uppercase tracking-wide">
+                  Sản phẩm · {settleInvoice.items.length} mặt hàng
+                </span>
+                <span className="text-slate-400 font-normal">Thành tiền</span>
               </div>
-              <div className="space-y-3 max-h-64 overflow-y-auto pr-1">
+              <div className="divide-y divide-slate-100 max-h-64 overflow-y-auto pr-1">
                 {settleInvoice.items.map((item, idx) => (
-                  <div key={idx} className="flex justify-between items-start text-xs">
+                  <div key={idx} className="flex justify-between items-start py-3 first:pt-1 last:pb-1">
                     <div>
-                      <p className="font-semibold text-slate-800">{item.product_name}</p>
-                      <p className="text-slate-400 text-[11px]">
+                      <p className="font-bold text-slate-900 text-sm">{item.product_name}</p>
+                      <p className="text-slate-400 text-xs mt-0.5">
                         {item.product_barcode} · {item.quantity} {item.unit?.toLowerCase()} ×{' '}
                         {formatVND(item.unit_price)}
                       </p>
                     </div>
-                    <span className="font-bold text-slate-800">
+                    <span className="font-bold text-slate-900 text-sm">
                       {formatVND(item.total_amount)}
                     </span>
                   </div>
@@ -296,7 +305,7 @@ export const InvoicesPage: React.FC = () => {
 
           {/* CỘT PHẢI (7 cột): PHƯƠNG THỨC THANH TOÁN */}
           <div className="lg:col-span-7 bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-5">
-            <h2 className="text-base font-bold text-slate-900">Phương thức thanh toán</h2>
+            <h2 className="text-xl font-bold text-[var(--color-primary)]">Phương thức thanh toán</h2>
 
             {/* Chọn Tiền mặt / Mã QR */}
             <div className="grid grid-cols-2 gap-3">
@@ -373,51 +382,16 @@ export const InvoicesPage: React.FC = () => {
                     </span>
                   </div>
 
-                  {/* Thông báo lỗi khi số tiền không hợp lệ */}
+                  {/* Thông báo lỗi khi số tiền không hợp lệ (Mục 9) */}
                   {hasAttemptedCash && !isAmountValid && (
                     <p className="mt-1.5 text-xs font-semibold text-red-600 flex items-center gap-1.5">
-                      <AlertCircle className="w-4 h-4" />
+                      <AlertCircle className="w-4 h-4 text-red-600" />
                       Số tiền không hợp lệ!
                     </p>
                   )}
                 </div>
 
-                {/* Phím số nhanh */}
-                <div className="grid grid-cols-3 gap-2">
-                  {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => (
-                    <button
-                      key={n}
-                      type="button"
-                      onClick={() => handleDigitClick(String(n))}
-                      className="py-3 bg-white hover:bg-slate-50 border border-slate-200 rounded-xl font-bold text-lg text-slate-800 shadow-2xs"
-                    >
-                      {n}
-                    </button>
-                  ))}
-                  <button
-                    type="button"
-                    onClick={() => handleDigitClick('0')}
-                    className="py-3 bg-white hover:bg-slate-50 border border-slate-200 rounded-xl font-bold text-lg text-slate-800 shadow-2xs"
-                  >
-                    0
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleBackspace}
-                    className="py-3 bg-white hover:bg-slate-50 border border-slate-200 rounded-xl flex items-center justify-center text-slate-700 shadow-2xs"
-                  >
-                    <Delete className="w-5 h-5" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleConfirmCashInput}
-                    className="py-3 bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-white font-bold rounded-xl shadow-2xs"
-                  >
-                    Xác nhận
-                  </button>
-                </div>
-
-                {/* Các nút gợi ý số tiền nhanh */}
+                {/* Các nút gợi ý số tiền nhanh: chuyển lên ngay dưới ô Tiền khách đưa / dòng lỗi (Mục 5 & 9) */}
                 <div className="grid grid-cols-3 gap-2">
                   <button
                     type="button"
@@ -454,6 +428,43 @@ export const InvoicesPage: React.FC = () => {
                   </button>
                 </div>
 
+                {/* Phím số nhanh: ẨN KHI TIỀN KHÔNG HỢP LỆ (Mục 9) */}
+                {!(hasAttemptedCash && !isAmountValid) && (
+                  <div className="grid grid-cols-3 gap-2">
+                    {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => (
+                      <button
+                        key={n}
+                        type="button"
+                        onClick={() => handleDigitClick(String(n))}
+                        className="py-3 bg-white hover:bg-slate-50 border border-slate-200 rounded-xl font-bold text-lg text-slate-800 shadow-2xs"
+                      >
+                        {n}
+                      </button>
+                    ))}
+                    <button
+                      type="button"
+                      onClick={() => handleDigitClick('0')}
+                      className="py-3 bg-white hover:bg-slate-50 border border-slate-200 rounded-xl font-bold text-lg text-slate-800 shadow-2xs"
+                    >
+                      0
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleBackspace}
+                      className="py-3 bg-white hover:bg-slate-50 border border-slate-200 rounded-xl flex items-center justify-center text-slate-700 shadow-2xs"
+                    >
+                      <Delete className="w-5 h-5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleConfirmCashInput}
+                      className="py-3 bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-white font-bold rounded-xl shadow-2xs"
+                    >
+                      Xác nhận
+                    </button>
+                  </div>
+                )}
+
                 <div className="flex justify-between items-center text-sm font-semibold text-slate-600 pt-2">
                   <span>Khách cần trả</span>
                   <span className="text-xl font-black text-slate-900">{formatVND(total)}</span>
@@ -478,24 +489,31 @@ export const InvoicesPage: React.FC = () => {
                   )}
                 </div>
 
-                {/* Nút Thanh toán hoàn tất */}
-                <button
-                  type="button"
-                  disabled={!isAmountValid || !hasConfirmedCash || settleMutation.isPending}
-                  onClick={handleFinishSettle}
-                  className={`w-full py-3.5 rounded-xl font-bold text-sm flex items-center justify-center gap-2 shadow-sm transition-colors ${
-                    isAmountValid && hasConfirmedCash
-                      ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
-                      : 'bg-slate-200 text-slate-400 cursor-not-allowed'
-                  }`}
-                >
-                  <Check className="w-5 h-5" />
-                  {settleMutation.isPending ? 'Đang xử lý...' : 'Thanh toán hoàn tất'}
-                </button>
+                {/* Nút Thanh toán hoàn tất (Mục 6) */}
+                <div>
+                  <button
+                    type="button"
+                    disabled={!isAmountValid || !hasConfirmedCash || settleMutation.isPending}
+                    onClick={handleFinishSettle}
+                    className={`w-full py-3.5 rounded-xl font-bold text-sm flex items-center justify-center gap-2 shadow-sm transition-colors ${
+                      isAmountValid && hasConfirmedCash
+                        ? 'bg-[#007a4d] hover:bg-[#00623d] text-white'
+                        : 'bg-slate-200 text-slate-400 cursor-not-allowed'
+                    }`}
+                  >
+                    <Check className="w-5 h-5" />
+                    {settleMutation.isPending ? 'Đang xử lý...' : 'Thanh toán hoàn tất'}
+                  </button>
+
+                  <p className="text-xs text-slate-500 flex items-center justify-center gap-1.5 mt-2.5">
+                    <ShieldCheck className="w-4 h-4 text-slate-400" />
+                    Sau xác nhận: chuyển sang Đã thanh toán và lưu lịch sử cập nhật.
+                  </p>
+                </div>
               </div>
             )}
 
-            {/* NỘI DUNG MÃ QR */}
+            {/* NỘI DUNG MÃ QR (Mục 8 & Mục 6) */}
             {settleMethod === 'transfer' && (
               <div className="space-y-4 text-center">
                 <div className="inline-block px-3 py-1 bg-amber-100 text-amber-800 text-[11px] font-bold rounded-full uppercase tracking-wider">
@@ -541,41 +559,43 @@ export const InvoicesPage: React.FC = () => {
                   </div>
                 </div>
 
-                <div className="bg-slate-50 rounded-xl p-4 text-xs space-y-2 text-left">
-                  <div className="flex justify-between">
+                <div className="bg-slate-50 rounded-xl p-4 text-xs space-y-3 text-left">
+                  <div className="flex justify-between items-center">
                     <span className="text-slate-500">Hóa đơn / khách hàng</span>
                     <span className="font-bold text-slate-800">
                       {settleInvoice.code} · {customerName}
                     </span>
                   </div>
-                  <div className="flex justify-between">
+                  <div className="flex justify-between items-center">
                     <span className="text-slate-500">Nội dung thanh toán</span>
                     <span className="font-bold text-slate-800">
                       THANH TOAN {settleInvoice.code}
                     </span>
                   </div>
-                  <div className="flex justify-between pt-1 border-t border-slate-200">
+                  <div className="flex justify-between items-center pt-1">
                     <span className="text-slate-500">Số tiền cần thanh toán</span>
-                    <span className="font-black text-slate-900 text-base">
+                    <span className="font-black text-slate-900 text-2xl">
                       {formatVND(total)}
                     </span>
                   </div>
                 </div>
 
-                <button
-                  type="button"
-                  disabled={settleMutation.isPending}
-                  onClick={handleFinishSettle}
-                  className="w-full py-3.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl text-sm flex items-center justify-center gap-2 shadow-sm transition-colors"
-                >
-                  <Check className="w-5 h-5" />
-                  {settleMutation.isPending ? 'Đang xử lý...' : 'Thanh toán hoàn tất'}
-                </button>
+                <div>
+                  <button
+                    type="button"
+                    disabled={settleMutation.isPending}
+                    onClick={handleFinishSettle}
+                    className="w-full py-3.5 bg-[#007a4d] hover:bg-[#00623d] text-white font-bold rounded-xl text-sm flex items-center justify-center gap-2 shadow-sm transition-colors"
+                  >
+                    <Check className="w-5 h-5" />
+                    {settleMutation.isPending ? 'Đang xử lý...' : 'Thanh toán hoàn tất'}
+                  </button>
 
-                <p className="text-[11px] text-slate-500 flex items-center justify-center gap-1.5 pt-1">
-                  <ShieldCheck className="w-3.5 h-3.5 text-slate-400" />
-                  Sau xác nhận: chuyển sang Đã thanh toán và lưu lịch sử cập nhật.
-                </p>
+                  <p className="text-xs text-slate-500 flex items-center justify-center gap-1.5 mt-2.5">
+                    <ShieldCheck className="w-4 h-4 text-slate-400" />
+                    Sau xác nhận: chuyển sang Đã thanh toán và lưu lịch sử cập nhật.
+                  </p>
+                </div>
               </div>
             )}
           </div>
@@ -623,20 +643,20 @@ export const InvoicesPage: React.FC = () => {
 
         <button
           onClick={() => setSearchParams({})}
-          className="inline-flex items-center gap-2 px-4 py-2 bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-white font-semibold rounded-xl text-sm shadow-sm transition-colors"
+          className="inline-flex items-center gap-2.5 px-6 py-3 bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-white font-semibold rounded-xl text-base shadow-sm transition-colors"
         >
-          <ArrowLeft className="w-4 h-4" />
+          <ArrowLeft className="w-5 h-5" />
           Về danh sách hóa đơn
         </button>
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
           {/* CỘT CHÍNH (2 cột): HEADER & BẢNG SẢN PHẨM */}
           <div className="lg:col-span-2 space-y-4">
-            {/* Khung mã hóa đơn & thông tin ngày khách (Mục 12 - image64) */}
+            {/* Khung mã hóa đơn & thông tin ngày khách (Mục 1 & 2) */}
             <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6">
-              <div className="flex items-center gap-2 mb-3">
-                <Receipt className="w-5 h-5 text-[var(--color-primary)]" />
-                <span className="text-xl font-bold text-[var(--color-primary)] font-mono">
+              <div className="flex items-center gap-2.5 mb-3">
+                <ReceiptText className="w-7 h-7 text-[var(--color-primary)] shrink-0" />
+                <span className="text-2xl md:text-3xl font-extrabold text-[var(--color-primary)] tracking-tight">
                   {selectedInvoice.code}
                 </span>
               </div>
@@ -646,26 +666,25 @@ export const InvoicesPage: React.FC = () => {
               <div className="grid grid-cols-2 gap-4 text-sm">
                 <div>
                   <p className="text-slate-400 text-xs mb-1">Khách hàng</p>
-                  <div className="flex items-center gap-1.5">
-                    <User className="w-4 h-4 text-blue-600" />
-                    <span className="font-bold text-slate-800">{customerName}</span>
+                  <div className="flex items-center gap-2">
+                    <User className="w-5 h-5 text-blue-600 shrink-0" />
+                    <span className="text-base md:text-lg font-bold text-slate-800">{customerName}</span>
                   </div>
                 </div>
 
                 <div>
                   <p className="text-slate-400 text-xs mb-1">Thời gian bán</p>
-                  <div className="flex items-center gap-1.5">
-                    <Clock className="w-4 h-4 text-blue-600" />
-                    <span className="font-bold text-slate-800">
-                      {formatDate(selectedInvoice.created_at)} ·{' '}
-                      {formatDateTime(selectedInvoice.created_at).slice(-5)}
+                  <div className="flex items-center gap-2">
+                    <Clock className="w-5 h-5 text-blue-600 shrink-0" />
+                    <span className="text-base md:text-lg font-bold text-slate-800">
+                      {formatDateTimeWithDot(selectedInvoice.created_at)}
                     </span>
                   </div>
                 </div>
               </div>
             </div>
 
-            {/* Bảng sản phẩm trong hóa đơn (Mục 13 - image66) */}
+            {/* Bảng sản phẩm trong hóa đơn (Mục 3) */}
             <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
               <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
                 <h2 className="font-bold text-slate-800">Sản phẩm trong hóa đơn</h2>
@@ -675,12 +694,12 @@ export const InvoicesPage: React.FC = () => {
               </div>
               <div className="overflow-x-auto">
                 <table className="w-full text-sm text-left">
-                  <thead className="bg-[var(--color-primary-soft)] text-[var(--color-primary)] text-xs font-semibold">
+                  <thead className="bg-slate-50 text-[var(--color-primary)] text-xs font-bold border-b border-slate-100">
                     <tr>
-                      <th className="py-3 px-6 text-left">Tên sản phẩm</th>
-                      <th className="py-3 px-4 text-right">Số lượng</th>
-                      <th className="py-3 px-4 text-right">Đơn giá</th>
-                      <th className="py-3 px-6 text-right">Thành tiền</th>
+                      <th className="py-3.5 px-6 text-left">Tên sản phẩm</th>
+                      <th className="py-3.5 px-4 text-right">Số lượng</th>
+                      <th className="py-3.5 px-4 text-right">Đơn giá</th>
+                      <th className="py-3.5 px-6 text-right">Thành tiền</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
@@ -800,22 +819,28 @@ export const InvoicesPage: React.FC = () => {
           </div>
         </div>
 
-        {/* Modal xác nhận xóa chuẩn (Mục 16 - image72) */}
+        {/* Modal xác nhận xóa hóa đơn chuẩn (Mục 12) */}
         {deleteTarget && (
           <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-2xs flex items-center justify-center p-4">
-            <div className="bg-white rounded-2xl shadow-xl max-w-md w-full p-6 text-center animate-in fade-in zoom-in-95">
-              <div className="w-12 h-12 rounded-full bg-red-100 flex items-center justify-center text-red-600 mx-auto mb-3">
-                <Trash2 className="w-6 h-6" />
+            <div className="bg-white rounded-2xl shadow-xl max-w-md w-full p-6 animate-in fade-in zoom-in-95">
+              <div className="flex items-center gap-3">
+                <div className="w-9 h-9 rounded-full bg-red-100/80 flex items-center justify-center text-red-500 shrink-0">
+                  <Trash2 className="w-5 h-5" />
+                </div>
+                <h3 className="text-lg font-bold text-slate-900">Xác nhận xóa hóa đơn?</h3>
               </div>
-              <h3 className="text-lg font-bold text-slate-900 mb-2">Xác nhận xóa hóa đơn?</h3>
-              <p className="text-sm font-semibold text-red-600 mb-6">
+
+              <hr className="my-4 border-slate-100" />
+
+              <p className="text-sm font-semibold text-red-600 text-left mb-6">
                 Bạn có chắc chắn muốn xóa hóa đơn này?
               </p>
-              <div className="flex gap-3 justify-center">
+
+              <div className="flex items-center justify-end gap-3">
                 <button
                   type="button"
                   onClick={() => setDeleteTarget(null)}
-                  className="px-5 py-2.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 font-semibold rounded-xl text-sm"
+                  className="px-5 py-2 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 font-semibold rounded-xl text-sm transition-colors"
                 >
                   Hủy
                 </button>
@@ -823,7 +848,7 @@ export const InvoicesPage: React.FC = () => {
                   type="button"
                   onClick={() => deleteMutation.mutate(deleteTarget.id)}
                   disabled={deleteMutation.isPending}
-                  className="px-6 py-2.5 bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-white font-bold rounded-xl text-sm shadow-sm disabled:opacity-50"
+                  className="px-6 py-2 bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-white font-bold rounded-xl text-sm shadow-sm disabled:opacity-50 transition-colors"
                 >
                   {deleteMutation.isPending ? 'Đang xóa...' : 'Đồng ý'}
                 </button>
@@ -1077,22 +1102,28 @@ export const InvoicesPage: React.FC = () => {
         </div>
       )}
 
-      {/* Modal xác nhận xóa hóa đơn (Mục 16 - image72) */}
+      {/* Modal xác nhận xóa hóa đơn chuẩn (Mục 12) */}
       {deleteTarget && (
         <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-2xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl shadow-xl max-w-md w-full p-6 text-center animate-in fade-in zoom-in-95">
-            <div className="w-12 h-12 rounded-full bg-red-100 flex items-center justify-center text-red-600 mx-auto mb-3">
-              <Trash2 className="w-6 h-6" />
+          <div className="bg-white rounded-2xl shadow-xl max-w-md w-full p-6 animate-in fade-in zoom-in-95">
+            <div className="flex items-center gap-3">
+              <div className="w-9 h-9 rounded-full bg-red-100/80 flex items-center justify-center text-red-500 shrink-0">
+                <Trash2 className="w-5 h-5" />
+              </div>
+              <h3 className="text-lg font-bold text-slate-900">Xác nhận xóa hóa đơn?</h3>
             </div>
-            <h3 className="text-lg font-bold text-slate-900 mb-2">Xác nhận xóa hóa đơn?</h3>
-            <p className="text-sm font-semibold text-red-600 mb-6">
+
+            <hr className="my-4 border-slate-100" />
+
+            <p className="text-sm font-semibold text-red-600 text-left mb-6">
               Bạn có chắc chắn muốn xóa hóa đơn này?
             </p>
-            <div className="flex gap-3 justify-center">
+
+            <div className="flex items-center justify-end gap-3">
               <button
                 type="button"
                 onClick={() => setDeleteTarget(null)}
-                className="px-5 py-2.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 font-semibold rounded-xl text-sm"
+                className="px-5 py-2 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 font-semibold rounded-xl text-sm transition-colors"
               >
                 Hủy
               </button>
@@ -1100,7 +1131,7 @@ export const InvoicesPage: React.FC = () => {
                 type="button"
                 onClick={() => deleteMutation.mutate(deleteTarget.id)}
                 disabled={deleteMutation.isPending}
-                className="px-6 py-2.5 bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-white font-bold rounded-xl text-sm shadow-sm disabled:opacity-50"
+                className="px-6 py-2 bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-white font-bold rounded-xl text-sm shadow-sm disabled:opacity-50 transition-colors"
               >
                 {deleteMutation.isPending ? 'Đang xóa...' : 'Đồng ý'}
               </button>
@@ -1109,19 +1140,19 @@ export const InvoicesPage: React.FC = () => {
         </div>
       )}
 
-      {/* Modal thông báo cập nhật nợ thành công (Mục 18 - image79) */}
+      {/* Modal thông báo cập nhật nợ thành công (Mục 11 - image79 / ảnh 11) */}
       {settleSuccessPopup && (
         <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-2xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl shadow-xl max-w-sm w-full p-6 text-center relative animate-in fade-in zoom-in-95">
+          <div className="bg-white rounded-2xl shadow-xl w-[320px] max-w-[320px] p-6 text-center relative animate-in fade-in zoom-in-95">
             <button
               type="button"
               onClick={() => setSettleSuccessPopup(false)}
-              className="absolute top-4 right-4 text-slate-400 hover:text-slate-600"
+              className="absolute top-3.5 right-3.5 text-slate-400 hover:text-slate-600 p-1"
             >
-              <X className="w-5 h-5" />
+              <X className="w-4 h-4" />
             </button>
-            <div className="w-14 h-14 rounded-full bg-emerald-100 flex items-center justify-center text-emerald-600 mx-auto mb-3">
-              <Check className="w-7 h-7" />
+            <div className="w-10 h-10 rounded-full bg-emerald-100 flex items-center justify-center text-emerald-600 mx-auto mb-3">
+              <Check className="w-5 h-5 stroke-[2.5]" />
             </div>
             <h3 className="text-base font-bold text-slate-800">Cập nhật trạng thái nợ thành công</h3>
           </div>

@@ -7,8 +7,6 @@ const MAX_EVIDENCE_BYTES = 2 * 1024 * 1024;
 const allowedTypes = new Map([
   ['image/jpeg', 'jpg'],
   ['image/png', 'png'],
-  ['image/webp', 'webp'],
-  ['image/gif', 'gif'],
 ]);
 
 let storageClient: SupabaseClient | undefined;
@@ -31,7 +29,7 @@ function parseDataUrl(dataUrl: string): { contentType: string; extension: string
   const contentType = match[1]!.toLowerCase();
   const extension = allowedTypes.get(contentType);
   if (!extension) {
-    throw new AppError(400, 'Định dạng ảnh minh chứng chỉ hỗ trợ JPEG, PNG, WebP hoặc GIF.', 'UNSUPPORTED_EVIDENCE_TYPE');
+    throw new AppError(400, 'Định dạng ảnh minh chứng chỉ hỗ trợ JPG hoặc PNG.', 'UNSUPPORTED_EVIDENCE_TYPE');
   }
 
   const data = Buffer.from(match[2]!, 'base64');

@@ -157,6 +157,17 @@ test('requires a valid reason, positive quantity, and evidence for a disposal', 
   }).success, false);
 });
 
+test('evidenceStorage rejects non-JPG and non-PNG formats like webp and gif (Mục 19)', async () => {
+  await assert.rejects(
+    () => originalMethods.upload('data:image/webp;base64,AA==', 'disposals', 'test-user'),
+    (err: any) => err instanceof AppError && err.statusCode === 400 && err.code === 'UNSUPPORTED_EVIDENCE_TYPE'
+  );
+  await assert.rejects(
+    () => originalMethods.upload('data:image/gif;base64,AA==', 'disposals', 'test-user'),
+    (err: any) => err instanceof AppError && err.statusCode === 400 && err.code === 'UNSUPPORTED_EVIDENCE_TYPE'
+  );
+});
+
 test('disposal approval decrements stock and writes a matching inventory log', async () => {
   let stock = 5;
   const transactions: { quantity: number; stockAfter: number }[] = [];
