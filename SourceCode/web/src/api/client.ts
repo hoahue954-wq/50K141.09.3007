@@ -254,7 +254,11 @@ async function apiFetch<T>(
       return apiFetch<T>(endpoint, options, isRetry, unavailableRetryCount + 1);
     }
 
-    throw new Error(errorData.message || `Lỗi API (${res.status}): ${res.statusText}`);
+    const error: any = new Error(errorData.message || `Lỗi API (${res.status}): ${res.statusText}`);
+    error.code = errorData.code;
+    error.status = res.status;
+    error.details = errorData.details;
+    throw error;
   }
 
   return res.json();
@@ -545,13 +549,16 @@ export const api = {
           throw new Error('Chỉ Chủ cửa hàng mới có quyền xóa sản phẩm.');
         }
         const invoices = getStorage<Invoice[]>('invoices', INITIAL_INVOICES);
-        const hasInvoiceRef = invoices.some(
-          (inv) => !inv.is_deleted && inv.items.some((i) => i.product_barcode === barcode)
+        const refInvoice = invoices.find(
+          (inv) => !inv.is_deleted && inv.items?.some((i) => i.product_barcode === barcode)
         );
-        if (hasInvoiceRef) {
-          throw new Error(
-            'Không thể xóa sản phẩm này vì đã có dữ liệu trong lịch sử hóa đơn bán hàng.'
+        if (refInvoice) {
+          const err: any = new Error(
+            `Không thể xóa sản phẩm này vì đã có dữ liệu trong lịch sử hóa đơn bán hàng (${refInvoice.code}).`
           );
+          err.code = 'PRODUCT_HAS_INVOICES';
+          err.details = { invoiceCode: refInvoice.code };
+          throw err;
         }
         let products = getStorage<Product[]>('products', INITIAL_PRODUCTS);
         products = products.filter((p) => p.barcode !== barcode);

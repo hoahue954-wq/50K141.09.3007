@@ -52,6 +52,14 @@ export const productRepository = {
     return prisma.invoiceDetail.count({ where: { productId } }).then((count) => count > 0);
   },
 
+  async findFirstInvoiceCode(productId: string): Promise<string | null> {
+    const detail = await prisma.invoiceDetail.findFirst({
+      where: { productId },
+      select: { invoice: { select: { code: true } } },
+    });
+    return detail?.invoice?.code ?? null;
+  },
+
   async discontinue(id: string) {
     return prisma.product.update({ where: { id }, data: { isDiscontinued: true } });
   },

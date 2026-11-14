@@ -292,11 +292,28 @@ export const ProductsPage: React.FC = () => {
     },
     onError: (err: any) => {
       if (deleteProduct) {
-        setReferencedProduct({
-          product: deleteProduct,
-          invoiceCode: 'trong hệ thống',
-        });
+        // Tìm mã hóa đơn tham chiếu từ details, regex từ message hoặc từ danh sách invoices
+        let invoiceCode = err?.details?.invoiceCode;
+        if (!invoiceCode) {
+          const match = err?.message?.match(/\((HD\d+)\)/);
+          if (match && match[1]) {
+            invoiceCode = match[1];
+          }
+        }
+        if (!invoiceCode) {
+          const refInvoice = invoices.find((inv: any) =>
+            inv.items?.some((it: any) => it.product_barcode === deleteProduct.barcode)
+          );
+          invoiceCode = refInvoice?.code || 'trong hệ thống';
+        }
+
+        const productBeingDeleted = deleteProduct;
+        // Đóng hộp thoại xác nhận và mở hộp thoại "Không thể xóa sản phẩm này"
         setDeleteProduct(null);
+        setReferencedProduct({
+          product: productBeingDeleted,
+          invoiceCode,
+        });
       } else {
         showError(err.message);
       }
@@ -304,16 +321,8 @@ export const ProductsPage: React.FC = () => {
   });
 
   const handleDeleteClick = (p: Product) => {
-    // Kiểm tra sản phẩm đã được tham chiếu bởi hóa đơn nào chưa
-    const refInvoice = invoices.find((inv: any) =>
-      inv.items?.some((it: any) => it.product_barcode === p.barcode)
-    );
-
-    if (refInvoice) {
-      setReferencedProduct({ product: p, invoiceCode: refInvoice.code });
-    } else {
-      setDeleteProduct(p);
-    }
+    // Luôn luôn mở hộp thoại xác nhận xóa trước (tên, mã vạch, tồn kho)
+    setDeleteProduct(p);
   };
 
   const handleSubmitCreate = () => {
@@ -1535,7 +1544,7 @@ export const ProductsPage: React.FC = () => {
               <p className="font-bold text-slate-900 text-sm">{deleteProduct.name}</p>
               <p className="text-xs text-slate-500 font-mono">Mã vạch: {deleteProduct.barcode}</p>
               <p className="text-xs text-slate-500">
-                Tồn kho: {deleteProduct.stock_quantity} {deleteProduct.unit} · Chưa được tham chiếu bởi đơn hàng
+                Tồn kho: {deleteProduct.stock_quantity} {deleteProduct.unit}
               </p>
             </div>
 
