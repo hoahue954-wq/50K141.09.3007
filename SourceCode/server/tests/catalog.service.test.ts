@@ -49,6 +49,7 @@ const originalProductMethods = {
   findByBarcode: productRepository.findByBarcode,
   findByName: productRepository.findByName,
   hasInvoiceDetails: productRepository.hasInvoiceDetails,
+  findFirstInvoiceCode: productRepository.findFirstInvoiceCode,
   discontinue: productRepository.discontinue,
   findAll: productRepository.findAll,
 };
@@ -291,5 +292,27 @@ test('does not discontinue products referenced by invoices', async () => {
     () => catalogService.deleteProduct(productFixture.barcode),
     409,
     'PRODUCT_HAS_INVOICES',
+  );
+});
+
+test('deleteProduct includes invoice code in error details when referenced by invoice', async () => {
+  productRepository.findByBarcode = async () => productFixture as unknown as Product & {
+    category: { name: string };
+  };
+  productRepository.hasInvoiceDetails = async () => true;
+  productRepository.findFirstInvoiceCode = async () => 'HD1002';
+  productRepository.discontinue = async () => {
+    throw new Error('Không được ngừng kinh doanh');
+  };
+
+  await assert.rejects(
+    () => catalogService.deleteProduct(productFixture.barcode),
+    (err: unknown) => {
+      assert.ok(err instanceof AppError);
+      assert.equal(err.statusCode, 409);
+      assert.equal(err.code, 'PRODUCT_HAS_INVOICES');
+      assert.deepEqual(err.details, { invoiceCode: 'HD1002' });
+      return true;
+    },
   );
 });

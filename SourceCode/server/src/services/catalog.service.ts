@@ -185,10 +185,16 @@ export const catalogService = {
     const product = await productRepository.findByBarcode(barcode);
     if (!product) throw new AppError(404, 'Không tìm thấy sản phẩm.', 'PRODUCT_NOT_FOUND');
     if (await productRepository.hasInvoiceDetails(product.id)) {
+      const invoiceCode = typeof productRepository.findFirstInvoiceCode === 'function'
+        ? await productRepository.findFirstInvoiceCode(product.id).catch(() => null)
+        : null;
       throw new AppError(
         409,
-        'Không thể xóa sản phẩm này vì đã có dữ liệu trong lịch sử hóa đơn bán hàng.',
+        invoiceCode
+          ? `Không thể xóa sản phẩm này vì đã có dữ liệu trong lịch sử hóa đơn bán hàng (${invoiceCode}).`
+          : 'Không thể xóa sản phẩm này vì đã có dữ liệu trong lịch sử hóa đơn bán hàng.',
         'PRODUCT_HAS_INVOICES',
+        invoiceCode ? { invoiceCode } : undefined,
       );
     }
     await productRepository.discontinue(product.id);
