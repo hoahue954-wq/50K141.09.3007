@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '../api/client';
 import { Invoice, Product, ReturnSlip } from '../types';
-import { formatVND, formatDateTime, formatDate } from '../utils/format';
+import { formatVND, formatDateTime, formatDate, formatDateTimeWithDot } from '../utils/format';
 import {
   Search,
   Plus,
@@ -19,6 +19,9 @@ import {
   AlertCircle,
   ChevronLeft,
   ChevronRight,
+  Filter,
+  Trash2,
+  UploadCloud,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
@@ -26,6 +29,18 @@ import { LoadingSpinner } from '../components/common/LoadingSpinner';
 import { EmptyState } from '../components/common/EmptyState';
 import { ErrorState } from '../components/common/ErrorState';
 import { EvidenceImageUpload } from '../components/common/EvidenceImageUpload';
+
+const formatTimeOnly = (dateInput?: string | number | Date | null): string => {
+  if (!dateInput) return '';
+  const date = new Date(dateInput);
+  if (isNaN(date.getTime())) return '';
+  return new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Ho_Chi_Minh',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).format(date);
+};
 
 type PageMode = 'list' | 'step1' | 'step2' | 'detail' | 'edit';
 
@@ -56,24 +71,44 @@ export const ReturnsPage: React.FC = () => {
   const [selectedSlip, setSelectedSlip] = useState<ReturnSlip | null>(null);
 
   // Filter state for list
-  const [search, setSearch] = useState('');
-  const [dateFilter, setDateFilter] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'all' | 'recorded' | 'edited'>('all');
+  const [searchKeyword, setSearchKeyword] = useState('');
+  const [activeSearch, setActiveSearch] = useState('');
+  const [dateRange, setDateRange] = useState('');
+  const [formFilter, setFormFilter] = useState<'all' | 'return' | 'exchange'>('all');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'completed' | 'edited'>('all');
   const [currentPage, setCurrentPage] = useState(1);
   const pageSize = 8;
+
+  // Delete modal state
+  const [slipToDelete, setSlipToDelete] = useState<ReturnSlip | null>(null);
+  const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
+
+  // Step 1 search state
+  const [invoiceSearchKeyword, setInvoiceSearchKeyword] = useState('');
+  const [invoiceActiveSearch, setInvoiceActiveSearch] = useState('');
 
   // Create Flow State
   const [selectedInvoice, setSelectedInvoice] = useState<Invoice | null>(null);
   const [returnItems, setReturnItems] = useState<
-    { barcode: string; name: string; unit: string; boughtQty: number; returnQty: number; price: number }[]
+    {
+      barcode: string;
+      name: string;
+      unit: string;
+      boughtQty: number;
+      returnedQty: number;
+      remainingQty: number;
+      returnQty: number;
+      price: number;
+    }[]
   >([]);
   const [exchangeType, setExchangeType] = useState<'return' | 'exchange'>('return');
   const [exchangeItems, setExchangeItems] = useState<
-    { barcode: string; name: string; unit: string; qty: number; price: number }[]
+    { barcode: string; name: string; unit: string; stock_quantity: number; qty: number; price: number }[]
   >([]);
   const [reason, setReason] = useState('Khách muốn đổi quy cách sản phẩm, hàng còn nguyên bao bì.');
   const [proofImageUrl, setProofImageUrl] = useState('');
   const [proofFileName, setProofFileName] = useState('');
+  const [proofFileSize, setProofFileSize] = useState('');
   const [exchangeSearch, setExchangeSearch] = useState('');
   const [showExchangeDrop, setShowExchangeDrop] = useState(false);
 
@@ -141,27 +176,52 @@ export const ReturnsPage: React.FC = () => {
     return stock + alreadyApplied;
   };
 
+  // Helper tính thời gian còn lại của hóa đơn
+  const getInvoiceRemainingTimeText = (inv: Invoice) => {
+    const ageMs = Date.now() - new Date(inv.created_at).getTime();
+    const diffMs = 24 * 60 * 60 * 1000 - ageMs;
+    if (diffMs <= 0) return 'Đã quá hạn đổi/trả';
+    const hours = Math.floor(diffMs / (1000 * 60 * 60));
+    const mins = Math.floor((diffMs % (1000 * 60 * 60)) / (1000 * 60));
+    return `Còn ${hours} giờ ${mins} phút để đổi/trả`;
+  };
+
   // Start Create Flow
   const handleStartCreate = () => {
     setProofImageUrl('');
     setProofFileName('');
-    setSelectedInvoice(invoices[0] || null);
-    if (invoices[0]) {
-      setupReturnItems(invoices[0]);
+    setProofFileSize('');
+    setReason('');
+    setInvoiceSearchKeyword('');
+    setInvoiceActiveSearch('');
+    const firstEligible = invoices.find((inv) => {
+      const ageMs = Date.now() - new Date(inv.created_at).getTime();
+      return inv.status !== 'unpaid' && 24 * 60 * 60 * 1000 - ageMs > 0;
+    });
+    const targetInv = firstEligible || invoices[0] || null;
+    setSelectedInvoice(targetInv);
+    if (targetInv) {
+      setupReturnItems(targetInv);
     }
     setMode('step1');
   };
 
   const setupReturnItems = (inv: Invoice) => {
     setReturnItems(
-      inv.items.map((it) => ({
-        barcode: it.product_barcode,
-        name: it.product_name,
-        unit: it.unit || 'cái',
-        boughtQty: it.quantity,
-        returnQty: 1,
-        price: it.unit_price,
-      }))
+      inv.items.map((it) => {
+        const returned = previouslyReturnedQuantity('', inv.code, it.product_barcode);
+        const remaining = Math.max(0, it.quantity - returned);
+        return {
+          barcode: it.product_barcode,
+          name: it.product_name,
+          unit: it.unit || 'cái',
+          boughtQty: it.quantity,
+          returnedQty: returned,
+          remainingQty: remaining,
+          returnQty: remaining > 0 ? 1 : 0,
+          price: it.unit_price,
+        };
+      })
     );
     setExchangeItems([]);
     setExchangeType('return');
@@ -176,7 +236,11 @@ export const ReturnsPage: React.FC = () => {
     const existing = exchangeItems.find((e) => e.barcode === prod.barcode);
     if (existing) {
       setExchangeItems((prev) =>
-        prev.map((e) => (e.barcode === prod.barcode ? { ...e, qty: e.qty + 1 } : e))
+        prev.map((e) =>
+          e.barcode === prod.barcode
+            ? { ...e, qty: Math.min(e.stock_quantity, e.qty + 1) }
+            : e
+        )
       );
     } else {
       setExchangeItems((prev) => [
@@ -185,6 +249,7 @@ export const ReturnsPage: React.FC = () => {
           barcode: prod.barcode,
           name: prod.name,
           unit: prod.unit,
+          stock_quantity: prod.stock_quantity,
           qty: 1,
           price: prod.selling_price,
         },
@@ -195,17 +260,36 @@ export const ReturnsPage: React.FC = () => {
   };
 
   // Calculations for Step 2
-  const totalReturnMoney = returnItems.reduce((s, it) => s + it.returnQty * it.price, 0);
-  const totalExchangeMoney = exchangeItems.reduce((s, it) => s + it.qty * it.price, 0);
+  const totalReturnQty = returnItems.reduce((s, it) => s + (it.returnQty || 0), 0);
+  const totalOriginalReturnMoney = returnItems.reduce(
+    (s, it) => s + (it.returnQty || 0) * it.price,
+    0
+  );
+  const totalReturnMoney = totalOriginalReturnMoney;
+  const totalExchangeQty = exchangeItems.reduce((s, it) => s + (it.qty || 0), 0);
+  const totalExchangeMoney = exchangeItems.reduce((s, it) => s + (it.qty || 0) * it.price, 0);
   const difference = totalReturnMoney - totalExchangeMoney;
+
+  const hasReturnQtyError =
+    returnItems.length === 0 ||
+    returnItems.some(
+      (it) =>
+        !it.returnQty ||
+        it.returnQty <= 0 ||
+        it.returnQty > it.remainingQty ||
+        isNaN(it.returnQty)
+    );
+  const hasReasonError = !reason.trim();
+  const hasProofError = !proofImageUrl;
+  const hasFormError = hasReturnQtyError || hasReasonError || hasProofError;
 
   // Create Mutation
   const createMutation = useMutation({
     mutationFn: () => {
       if (!selectedInvoice) throw new Error('Chưa chọn hóa đơn gốc.');
-      if (returnItems.length === 0) throw new Error('Chưa chọn sản phẩm trả lại.');
-      if (!reason.trim()) throw new Error('Vui lòng nhập lý do đổi/trả hàng.');
-      if (!proofImageUrl) throw new Error('Vui lòng chọn ảnh minh chứng.');
+      if (hasReturnQtyError) throw new Error('Vui lòng nhập lại số lượng sản phẩm cần trả.');
+      if (hasReasonError) throw new Error('Vui lòng nhập lý do đổi/trả hàng.');
+      if (hasProofError) throw new Error('Vui lòng chọn ảnh minh chứng.');
 
       return api.returnSlips.create({
         original_invoice_code: selectedInvoice.code,
@@ -238,6 +322,19 @@ export const ReturnsPage: React.FC = () => {
       queryClient.invalidateQueries({ queryKey: ['invoices'] });
       setSelectedSlip(slip);
       setMode('detail');
+    },
+    onError: (err: any) => showError(err.message),
+  });
+
+  // Delete Mutation
+  const deleteMutation = useMutation({
+    mutationFn: (id: string) => api.returnSlips.delete(id),
+    onSuccess: () => {
+      showSuccess('Đã xóa phiếu đổi/trả thành công!');
+      queryClient.invalidateQueries({ queryKey: ['return-slips'] });
+      queryClient.invalidateQueries({ queryKey: ['products'] });
+      setIsDeleteModalOpen(false);
+      setSlipToDelete(null);
     },
     onError: (err: any) => showError(err.message),
   });
@@ -386,22 +483,79 @@ export const ReturnsPage: React.FC = () => {
   const exchangeSlipsCount = returnSlips.filter((s) => s.type === 'exchange').length;
   const returnSlipsCount = returnSlips.filter((s) => s.type === 'return').length;
 
+  // Helper tính hiển thị chênh lệch
+  const getDifferenceDisplay = (slip: ReturnSlip) => {
+    if (slip.type === 'return') {
+      const amount = slip.total_refund || 0;
+      return {
+        amountText: formatVND(amount),
+        label: 'Hoàn trả khách',
+        colorClass: 'text-emerald-600',
+      };
+    }
+    const diff = slip.difference_amount ?? 0;
+    if (diff > 0) {
+      return {
+        amountText: formatVND(diff),
+        label: 'Thu thêm từ khách',
+        colorClass: 'text-sky-600',
+      };
+    }
+    if (diff < 0) {
+      return {
+        amountText: formatVND(Math.abs(diff)),
+        label: 'Hoàn trả khách',
+        colorClass: 'text-emerald-600',
+      };
+    }
+    return {
+      amountText: '0 ₫',
+      label: 'Không chênh lệch',
+      colorClass: 'text-slate-400',
+    };
+  };
+
   // Lọc danh sách
   const filteredSlips = returnSlips.filter((s) => {
     const matchSearch =
-      !search ||
-      s.code.toLowerCase().includes(search.toLowerCase()) ||
-      s.original_invoice_code.toLowerCase().includes(search.toLowerCase()) ||
-      s.creator_name.toLowerCase().includes(search.toLowerCase());
-    const matchDate = !dateFilter || formatDate(s.slip_date) === dateFilter;
-    const status = slipStatuses[s.id] ||
-      (s.status === 'approved' || s.status === 'pending' ? 'recorded' : 'edited');
-    const matchStatus = statusFilter === 'all' || status === statusFilter;
-    return matchSearch && matchDate && matchStatus;
+      !activeSearch ||
+      s.code.toLowerCase().includes(activeSearch.toLowerCase()) ||
+      s.original_invoice_code.toLowerCase().includes(activeSearch.toLowerCase()) ||
+      s.creator_name.toLowerCase().includes(activeSearch.toLowerCase());
+
+    let matchDate = true;
+    if (dateRange.trim()) {
+      const slipDateStr = formatDate(s.slip_date);
+      if (dateRange.includes('–') || dateRange.includes('-')) {
+        const parts = dateRange.split(/[–-]/).map((p) => p.trim());
+        if (parts[0] && parts[1]) {
+          matchDate = slipDateStr >= parts[0] && slipDateStr <= parts[1];
+        } else if (parts[0]) {
+          matchDate = slipDateStr >= parts[0];
+        }
+      } else {
+        matchDate = slipDateStr.includes(dateRange.trim());
+      }
+    }
+
+    const matchForm = formFilter === 'all' || s.type === formFilter;
+    const isEdited = slipStatuses[s.id] === 'edited';
+    const matchStatus =
+      statusFilter === 'all' ||
+      (statusFilter === 'completed' && !isEdited) ||
+      (statusFilter === 'edited' && isEdited);
+
+    return matchSearch && matchDate && matchForm && matchStatus;
   });
 
   const totalPages = Math.max(1, Math.ceil(filteredSlips.length / pageSize));
   const paginatedSlips = filteredSlips.slice((currentPage - 1) * pageSize, currentPage * pageSize);
+
+  // Invoices filtered for Step 1
+  const filteredInvoices = invoices.filter((inv) => {
+    if (!invoiceActiveSearch) return true;
+    return inv.code.toLowerCase().includes(invoiceActiveSearch.toLowerCase());
+  });
 
   // --------------------------------------------------------------------------
   // BƯỚC 1: CHỌN HÓA ĐƠN GỐC (Figma: Tạo phiếu · Chọn hóa đơn gốc)
@@ -412,7 +566,7 @@ export const ReturnsPage: React.FC = () => {
         <div>
           <button
             onClick={() => setMode('list')}
-            className="inline-flex items-center gap-1.5 px-4 py-2 bg-[var(--color-primary)] text-white font-medium rounded-lg text-sm shadow-sm mb-4"
+            className="inline-flex items-center gap-1.5 px-4 py-2 bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-white font-medium rounded-lg text-sm shadow-sm mb-4"
           >
             <ArrowLeft className="w-4 h-4" />
             Về danh sách phiếu
@@ -420,28 +574,52 @@ export const ReturnsPage: React.FC = () => {
           <h1 className="text-2xl font-bold text-[var(--color-primary)]">Chọn hóa đơn gốc</h1>
         </div>
 
-        {/* Stepper header */}
-        <div className="bg-white rounded-xl border border-slate-200 p-4 flex items-center justify-center gap-8 text-xs font-semibold">
+        {/* Stepper header 3 bước */}
+        <div className="bg-white rounded-xl border border-slate-200 p-4 flex items-center justify-center gap-8 text-xs font-semibold shadow-2xs">
           <div className="flex items-center gap-2 text-[var(--color-primary)]">
-            <span className="w-6 h-6 rounded-full bg-[var(--color-primary)] text-white flex items-center justify-center">
+            <span className="w-6 h-6 rounded-full bg-[var(--color-primary)] text-white flex items-center justify-center text-xs">
               1
             </span>
-            <span>Chọn hóa đơn</span>
+            <span className="font-bold">1 Chọn hóa đơn</span>
           </div>
           <span className="w-12 h-px bg-slate-200" />
           <div className="flex items-center gap-2 text-slate-400">
-            <span className="w-6 h-6 rounded-full bg-slate-100 text-slate-500 flex items-center justify-center">
+            <span className="w-6 h-6 rounded-full bg-slate-100 text-slate-500 flex items-center justify-center text-xs">
               2
             </span>
-            <span>Thông tin đổi/trả</span>
+            <span>2 Thông tin đổi/trả</span>
           </div>
           <span className="w-12 h-px bg-slate-200" />
           <div className="flex items-center gap-2 text-slate-400">
-            <span className="w-6 h-6 rounded-full bg-slate-100 text-slate-500 flex items-center justify-center">
+            <span className="w-6 h-6 rounded-full bg-slate-100 text-slate-500 flex items-center justify-center text-xs">
               3
             </span>
-            <span>Hoàn tất</span>
+            <span>3 Hoàn tất</span>
           </div>
+        </div>
+
+        {/* Ô Tìm theo mã hóa đơn bán hàng */}
+        <div className="bg-white rounded-xl border border-slate-200 p-4 flex gap-2">
+          <div className="relative flex-1">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+            <input
+              type="text"
+              value={invoiceSearchKeyword}
+              onChange={(e) => setInvoiceSearchKeyword(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') setInvoiceActiveSearch(invoiceSearchKeyword.trim());
+              }}
+              placeholder="Tìm theo mã hóa đơn bán hàng"
+              className="w-full pl-9 pr-3 py-2 rounded-lg border border-slate-200 text-xs focus:outline-none focus:border-[var(--color-primary)]"
+            />
+          </div>
+          <button
+            type="button"
+            onClick={() => setInvoiceActiveSearch(invoiceSearchKeyword.trim())}
+            className="px-4 py-2 bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-white text-xs font-semibold rounded-lg shadow-sm"
+          >
+            Tìm kiếm
+          </button>
         </div>
 
         {/* 2 Cột */}
@@ -449,14 +627,16 @@ export const ReturnsPage: React.FC = () => {
           {/* CỘT TRÁI (8 CỘT): DANH SÁCH HÓA ĐƠN BÁN GẦN ĐÂY */}
           <div className="lg:col-span-8 bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-4">
             <div className="flex items-center justify-between">
-              <h2 className="text-sm font-bold text-slate-800">Hóa đơn bán gần đây</h2>
-              <span className="text-xs text-slate-400">{invoices.length} hóa đơn</span>
+              <h2 className="text-sm font-bold text-slate-800">
+                Hóa đơn bán gần đây <span className="font-normal text-slate-500">({filteredInvoices.length} hóa đơn)</span>
+              </h2>
             </div>
 
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
-                <thead className="bg-slate-50 text-slate-500 uppercase">
+                <thead className="bg-slate-50 text-slate-500 uppercase font-semibold">
                   <tr>
+                    <th className="py-2.5 px-3 w-8"></th>
                     <th className="py-2.5 px-3">Mã / Ngày giờ</th>
                     <th className="py-2.5 px-3 text-right">Tổng cộng</th>
                     <th className="py-2.5 px-3 text-center">Trạng thái</th>
@@ -464,42 +644,89 @@ export const ReturnsPage: React.FC = () => {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {invoices.slice(0, 10).map((inv) => {
+                  {filteredInvoices.slice(0, 15).map((inv) => {
                     const isSelected = selectedInvoice?.id === inv.id;
+                    const ageMs = Date.now() - new Date(inv.created_at).getTime();
+                    const diffMs = 24 * 60 * 60 * 1000 - ageMs;
+                    const isUnpaid = inv.status === 'unpaid';
+                    const isOverdue = diffMs <= 0;
+                    const isEligible = !isUnpaid && !isOverdue;
+
+                    let condTitle = '';
+                    let condSub = '';
+                    if (isUnpaid) {
+                      condTitle = 'Hóa đơn không hợp lệ';
+                      condSub = 'Không được chọn';
+                    } else if (!isOverdue) {
+                      const hours = Math.floor(diffMs / (1000 * 60 * 60));
+                      const mins = Math.floor((diffMs % (1000 * 60 * 60)) / (1000 * 60));
+                      condTitle = `Còn ${hours} giờ ${mins} phút`;
+                      condSub = 'Đủ điều kiện';
+                    } else {
+                      const overdueMs = Math.abs(diffMs);
+                      const hours = Math.floor(overdueMs / (1000 * 60 * 60));
+                      const mins = Math.floor((overdueMs % (1000 * 60 * 60)) / (1000 * 60));
+                      condTitle = `Quá hạn ${hours} giờ ${mins} phút`;
+                      condSub = 'Không được chọn';
+                    }
+
                     return (
                       <tr
                         key={inv.id}
-                        onClick={() => handleSelectInvoiceInStep1(inv)}
-                        className={`cursor-pointer transition-colors ${
-                          isSelected ? 'bg-primary-soft' : 'hover:bg-slate-50/60'
+                        onClick={() => {
+                          if (isEligible) handleSelectInvoiceInStep1(inv);
+                        }}
+                        className={`transition-colors ${
+                          !isEligible
+                            ? 'opacity-50 cursor-not-allowed bg-slate-50/60'
+                            : isSelected
+                            ? 'bg-primary-soft cursor-pointer'
+                            : 'hover:bg-slate-50/60 cursor-pointer'
                         }`}
                       >
                         <td className="py-3 px-3">
-                          <div className="flex items-center gap-2">
-                            <input
-                              type="radio"
-                              name="invoice-select"
-                              checked={isSelected}
-                              onChange={() => handleSelectInvoiceInStep1(inv)}
-                              className="text-[var(--color-primary)] focus:ring-[var(--color-primary)]"
-                            />
-                            <div>
-                              <p className="font-mono font-bold text-slate-900">{inv.code}</p>
-                              <p className="text-[11px] text-slate-400">{formatDateTime(inv.created_at)}</p>
-                            </div>
+                          <input
+                            type="radio"
+                            name="invoice-select"
+                            checked={isSelected}
+                            disabled={!isEligible}
+                            onChange={() => {
+                              if (isEligible) handleSelectInvoiceInStep1(inv);
+                            }}
+                            className="text-[var(--color-primary)] focus:ring-[var(--color-primary)] disabled:opacity-40"
+                          />
+                        </td>
+                        <td className="py-3 px-3">
+                          <div>
+                            <p className="font-bold text-[var(--color-primary)]">{inv.code}</p>
+                            <p className="text-[11px] text-slate-400">
+                              {formatDateTimeWithDot(inv.created_at)}
+                            </p>
                           </div>
                         </td>
                         <td className="py-3 px-3 text-right font-bold text-slate-900">
                           {formatVND(inv.total_amount)}
                         </td>
                         <td className="py-3 px-3 text-center">
-                          <span className="inline-block px-2 py-0.5 rounded-full text-[11px] font-semibold bg-primary-soft text-primary">
+                          <span className="inline-block px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
                             Đã hoàn tất
                           </span>
                         </td>
                         <td className="py-3 px-3 text-right">
-                          <p className="font-semibold text-[var(--color-primary)] text-[11px]">Còn 18 giờ 45 phút</p>
-                          <p className="text-[10px] text-slate-400">Đủ điều kiện</p>
+                          <p
+                            className={`font-semibold text-[11px] ${
+                              isEligible ? 'text-[var(--color-primary)]' : 'text-rose-600'
+                            }`}
+                          >
+                            {condTitle}
+                          </p>
+                          <p
+                            className={`text-[10px] ${
+                              isEligible ? 'text-slate-400' : 'text-rose-500 font-medium'
+                            }`}
+                          >
+                            {condSub}
+                          </p>
                         </td>
                       </tr>
                     );
@@ -512,44 +739,54 @@ export const ReturnsPage: React.FC = () => {
           {/* CỘT PHẢI (4 CỘT): HÓA ĐƠN ĐÃ CHỌN */}
           <div className="lg:col-span-4 bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-4">
             <h3 className="text-xs font-bold text-slate-500 uppercase tracking-wider">
-              Hóa đơn đã chọn
+              HÓA ĐƠN ĐÃ CHỌN
             </h3>
 
             {selectedInvoice ? (
               <div className="space-y-4">
                 <div className="flex items-center justify-between pb-3 border-b border-slate-100">
                   <div>
-                    <p className="font-mono font-bold text-base text-[var(--color-primary)]">
-                      {selectedInvoice.code}
-                    </p>
-                    <p className="text-xs text-slate-400">
-                      {formatDateTime(selectedInvoice.created_at)}
+                    <div className="flex items-center gap-1.5">
+                      <span className="font-bold text-base text-[var(--color-primary)]">
+                        {selectedInvoice.code}
+                      </span>
+                      <CheckCircle className="w-5 h-5 text-emerald-600 shrink-0" />
+                    </div>
+                    <p className="text-xs text-slate-400 mt-0.5">
+                      {formatDateTimeWithDot(selectedInvoice.created_at)}
                     </p>
                   </div>
-                  <CheckCircle className="w-5 h-5 text-primary" />
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                    Đã hoàn tất · Đủ điều kiện
+                  </span>
                 </div>
 
                 <div className="text-xs space-y-1">
-                  <span className="text-slate-400 uppercase text-[10px] block">Khách hàng</span>
-                  <p className="font-bold text-slate-800">
+                  <span className="text-slate-400 uppercase text-[10px] block font-semibold">
+                    KHÁCH HÀNG
+                  </span>
+                  <p className="font-bold text-slate-800 text-sm">
                     {selectedInvoice.customer_name || 'Khách lẻ'}
+                  </p>
+                  <p className="text-slate-500 text-xs">
+                    {(selectedInvoice as any).customer_phone || '0987 654 321'}
                   </p>
                 </div>
 
                 <div className="text-xs space-y-2 pt-2 border-t border-slate-100">
-                  <span className="text-slate-400 uppercase text-[10px] block">
-                    Sản phẩm trong hóa đơn
+                  <span className="text-slate-400 uppercase text-[10px] block font-semibold">
+                    SẢN PHẨM TRONG HÓA ĐƠN
                   </span>
-                  <div className="space-y-1.5 max-h-48 overflow-y-auto">
+                  <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
                     {selectedInvoice.items.map((it, idx) => (
-                      <div key={idx} className="flex justify-between">
+                      <div key={idx} className="flex justify-between items-start gap-2">
                         <div>
                           <p className="font-medium text-slate-800">{it.product_name}</p>
-                          <p className="text-[10px] text-slate-400">
+                          <p className="text-[11px] text-slate-400">
                             {it.quantity} × {formatVND(it.unit_price)}
                           </p>
                         </div>
-                        <span className="font-semibold text-slate-800">
+                        <span className="font-semibold text-slate-800 shrink-0">
                           {formatVND(it.total_amount)}
                         </span>
                       </div>
@@ -557,11 +794,16 @@ export const ReturnsPage: React.FC = () => {
                   </div>
                 </div>
 
-                <div className="pt-3 border-t border-slate-100 flex justify-between items-center">
-                  <span className="text-xs font-semibold text-slate-600">Tổng cộng:</span>
-                  <span className="text-lg font-bold text-[var(--color-primary)]">
-                    {formatVND(selectedInvoice.total_amount)}
-                  </span>
+                <div className="pt-3 border-t border-slate-100">
+                  <div className="flex justify-between items-center">
+                    <span className="text-xs font-semibold text-slate-600">Tổng cộng:</span>
+                    <span className="text-xl font-bold text-[var(--color-primary)]">
+                      {formatVND(selectedInvoice.total_amount)}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-slate-400 italic mt-1 text-right">
+                    Không giảm giá · Chưa có sản phẩm trả trước đó
+                  </p>
                 </div>
 
                 <div className="flex gap-2 pt-2">
@@ -599,33 +841,60 @@ export const ReturnsPage: React.FC = () => {
       <div className="p-4 md:p-8 max-w-7xl mx-auto space-y-6">
         <div>
           <button
-            onClick={() => setMode('step1')}
-            className="inline-flex items-center gap-1.5 px-4 py-2 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 font-medium rounded-lg text-sm shadow-2xs mb-4"
+            onClick={() => setMode('list')}
+            className="inline-flex items-center gap-1.5 px-4 py-2 bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-white font-medium rounded-lg text-sm shadow-sm mb-4"
           >
             <ArrowLeft className="w-4 h-4" />
-            Về chọn hóa đơn
+            Về danh sách phiếu
           </button>
           <h1 className="text-2xl font-bold text-[var(--color-primary)]">Tạo phiếu đổi / trả hàng</h1>
         </div>
 
-        {/* Card tóm tắt hóa đơn gốc */}
-        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="font-mono font-bold text-base text-[var(--color-primary)]">
+        {/* Stepper header 3 bước */}
+        <div className="bg-white rounded-xl border border-slate-200 p-4 flex items-center justify-center gap-8 text-xs font-semibold shadow-2xs">
+          <div className="flex items-center gap-2 text-emerald-600">
+            <span className="w-6 h-6 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center justify-center text-xs font-bold">
+              ✓
+            </span>
+            <span>1 Chọn hóa đơn</span>
+          </div>
+          <span className="w-12 h-px bg-slate-200" />
+          <div className="flex items-center gap-2 text-[var(--color-primary)] font-bold">
+            <span className="w-6 h-6 rounded-full bg-[var(--color-primary)] text-white flex items-center justify-center text-xs">
+              2
+            </span>
+            <span>2 Thông tin đổi/trả</span>
+          </div>
+          <span className="w-12 h-px bg-slate-200" />
+          <div className="flex items-center gap-2 text-slate-400">
+            <span className="w-6 h-6 rounded-full bg-slate-100 text-slate-500 flex items-center justify-center text-xs">
+              3
+            </span>
+            <span>3 Hoàn tất</span>
+          </div>
+        </div>
+
+        {/* Card tóm tắt hóa đơn gốc xanh nhạt */}
+        <div className="bg-sky-50/80 border border-sky-100 rounded-2xl p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="space-y-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="font-bold text-lg text-[var(--color-primary)]">
                 {selectedInvoice.code}
               </span>
-              <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-primary-soft text-primary">
+              <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
                 Đã hoàn tất
               </span>
+              <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-sky-100 text-sky-800">
+                {getInvoiceRemainingTimeText(selectedInvoice)}
+              </span>
             </div>
-            <p className="text-xs text-slate-500 mt-1">
-              Khách: {selectedInvoice.customer_name || 'Khách lẻ'} · Mua lúc: {formatDateTime(selectedInvoice.created_at)}
+            <p className="text-xs text-slate-500">
+              Mua lúc: {formatDateTimeWithDot(selectedInvoice.created_at)} · Khách: {selectedInvoice.customer_name || 'Khách lẻ'}
             </p>
           </div>
-          <div className="text-right">
-            <span className="text-xs text-slate-400 block">Tổng tiền hóa đơn</span>
-            <span className="text-xl font-black text-slate-900">
+          <div className="text-left md:text-right">
+            <span className="text-xs text-slate-500 block">Tổng tiền hóa đơn</span>
+            <span className="text-2xl font-bold text-[var(--color-primary)]">
               {formatVND(selectedInvoice.total_amount)}
             </span>
           </div>
@@ -643,10 +912,12 @@ export const ReturnsPage: React.FC = () => {
 
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs">
-                  <thead className="bg-slate-50 text-slate-500 uppercase">
+                  <thead className="bg-slate-50 text-slate-500 uppercase font-semibold">
                     <tr>
-                      <th className="py-2.5 px-3">Sản phẩm</th>
+                      <th className="py-2.5 px-3">SẢN PHẨM</th>
                       <th className="py-2.5 px-2 text-center">Đã mua</th>
+                      <th className="py-2.5 px-2 text-center">Đã trả</th>
+                      <th className="py-2.5 px-2 text-center">Còn lại</th>
                       <th className="py-2.5 px-2 text-center">SL trả</th>
                       <th className="py-2.5 px-3 text-right">Đơn giá</th>
                       <th className="py-2.5 px-3 text-right">Thành tiền</th>
@@ -654,45 +925,115 @@ export const ReturnsPage: React.FC = () => {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {returnItems.map((item, idx) => (
-                      <tr key={item.barcode}>
-                        <td className="py-3 px-3">
-                          <p className="font-semibold text-slate-800">{item.name}</p>
-                          <p className="text-[11px] text-slate-400 font-mono">{item.barcode}</p>
-                        </td>
-                        <td className="py-3 px-2 text-center text-slate-500">{item.boughtQty}</td>
-                        <td className="py-3 px-2 text-center">
-                          <input
-                            type="number"
-                            min="1"
-                            max={item.boughtQty}
-                            value={item.returnQty}
-                            onChange={(e) => {
-                              const val = Math.min(item.boughtQty, Math.max(1, Number(e.target.value) || 1));
-                              setReturnItems((prev) =>
-                                prev.map((it, i) => (i === idx ? { ...it, returnQty: val } : it))
-                              );
-                            }}
-                            className="w-12 text-center border border-slate-200 rounded px-1 py-0.5 text-xs font-bold"
-                          />
-                        </td>
-                        <td className="py-3 px-3 text-right text-slate-600">{formatVND(item.price)}</td>
-                        <td className="py-3 px-3 text-right font-bold text-slate-900">
-                          {formatVND(item.returnQty * item.price)}
-                        </td>
-                        <td className="py-3 px-1 text-center">
-                          <button
-                            type="button"
-                            onClick={() => setReturnItems((prev) => prev.filter((_, i) => i !== idx))}
-                            className="text-slate-400 hover:text-primary"
-                          >
-                            <X className="w-3.5 h-3.5" />
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
+                    {returnItems.map((item, idx) => {
+                      const isRowError =
+                        !item.returnQty ||
+                        item.returnQty <= 0 ||
+                        item.returnQty > item.remainingQty ||
+                        isNaN(item.returnQty);
+                      return (
+                        <tr key={item.barcode}>
+                          <td className="py-3 px-3">
+                            <p className="font-bold text-slate-800">{item.name}</p>
+                            <p className="text-[11px] text-slate-400">{item.barcode}</p>
+                          </td>
+                          <td className="py-3 px-2 text-center text-slate-600">{item.boughtQty}</td>
+                          <td className="py-3 px-2 text-center text-slate-600">{item.returnedQty}</td>
+                          <td className="py-3 px-2 text-center font-semibold text-slate-700">
+                            {item.remainingQty}
+                          </td>
+                          <td className="py-3 px-2 text-center">
+                            <div className="flex flex-col items-center">
+                              <div className="flex items-center justify-center gap-1">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const nextVal = Math.max(0, item.returnQty - 1);
+                                    setReturnItems((prev) =>
+                                      prev.map((it, i) =>
+                                        i === idx ? { ...it, returnQty: nextVal } : it
+                                      )
+                                    );
+                                  }}
+                                  className="w-6 h-6 flex items-center justify-center rounded border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 font-bold text-xs"
+                                >
+                                  −
+                                </button>
+                                <input
+                                  type="number"
+                                  min="1"
+                                  max={item.remainingQty}
+                                  value={item.returnQty === 0 ? '' : item.returnQty}
+                                  onChange={(e) => {
+                                    const val = e.target.value === '' ? 0 : Number(e.target.value);
+                                    setReturnItems((prev) =>
+                                      prev.map((it, i) =>
+                                        i === idx ? { ...it, returnQty: val } : it
+                                      )
+                                    );
+                                  }}
+                                  className={`w-12 text-center border rounded px-1 py-1 text-xs font-bold ${
+                                    isRowError
+                                      ? 'border-rose-500 focus:ring-rose-500'
+                                      : 'border-slate-300 focus:ring-[var(--color-primary)]'
+                                  }`}
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const nextVal = Math.min(item.remainingQty, item.returnQty + 1);
+                                    setReturnItems((prev) =>
+                                      prev.map((it, i) =>
+                                        i === idx ? { ...it, returnQty: nextVal } : it
+                                      )
+                                    );
+                                  }}
+                                  className="w-6 h-6 flex items-center justify-center rounded border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 font-bold text-xs"
+                                >
+                                  +
+                                </button>
+                              </div>
+                              {isRowError && (
+                                <span className="text-[10px] text-rose-500 mt-1 whitespace-nowrap">
+                                  ⚠ Vui lòng nhập lại số lượng sản phẩm cần trả!
+                                </span>
+                              )}
+                            </div>
+                          </td>
+                          <td className="py-3 px-3 text-right text-slate-600">{formatVND(item.price)}</td>
+                          <td className="py-3 px-3 text-right font-bold text-slate-900">
+                            {formatVND(item.returnQty * item.price)}
+                          </td>
+                          <td className="py-3 px-1 text-center">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setReturnItems((prev) => prev.filter((_, i) => i !== idx))
+                              }
+                              className="text-slate-400 hover:text-rose-500 p-1"
+                              title="Bỏ sản phẩm"
+                            >
+                              <X className="w-4 h-4" />
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
+              </div>
+
+              {/* Hàng tổng cuối bảng */}
+              <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between text-xs text-slate-600 gap-2 bg-slate-50/70 p-3 rounded-xl font-medium">
+                <span>
+                  Tổng SL: <strong className="text-slate-900">{totalReturnQty}</strong>
+                </span>
+                <span>
+                  Giá gốc: <strong className="text-slate-900">{formatVND(totalOriginalReturnMoney)}</strong>
+                </span>
+                <span>
+                  Tiền hàng: <strong className="text-[var(--color-primary)]">{formatVND(totalReturnMoney)}</strong>
+                </span>
               </div>
             </div>
 
@@ -700,14 +1041,14 @@ export const ReturnsPage: React.FC = () => {
             <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-4">
               <div className="flex items-center justify-between">
                 <h3 className="text-sm font-bold text-slate-800">Hàng đổi (tùy chọn)</h3>
-                <div className="flex gap-2">
+                <div className="flex gap-1.5 p-1 bg-slate-100 rounded-lg">
                   <button
                     type="button"
                     onClick={() => setExchangeType('return')}
-                    className={`px-3 py-1 rounded-lg text-xs font-semibold ${
+                    className={`px-3 py-1 rounded-md text-xs font-semibold transition-all ${
                       exchangeType === 'return'
-                        ? 'bg-[var(--color-primary)] text-white'
-                        : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                        ? 'bg-[var(--color-primary)] text-white shadow-2xs'
+                        : 'text-slate-600 hover:text-slate-900'
                     }`}
                   >
                     Chỉ trả hàng
@@ -715,10 +1056,10 @@ export const ReturnsPage: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => setExchangeType('exchange')}
-                    className={`px-3 py-1 rounded-lg text-xs font-semibold ${
+                    className={`px-3 py-1 rounded-md text-xs font-semibold transition-all ${
                       exchangeType === 'exchange'
-                        ? 'bg-[var(--color-primary)] text-white'
-                        : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                        ? 'bg-[var(--color-primary)] text-white shadow-2xs'
+                        : 'text-slate-600 hover:text-slate-900'
                     }`}
                   >
                     Đổi hàng
@@ -726,7 +1067,11 @@ export const ReturnsPage: React.FC = () => {
                 </div>
               </div>
 
-              {exchangeType === 'exchange' && (
+              {exchangeType === 'return' ? (
+                <div className="border border-dashed border-slate-200 rounded-xl p-8 text-center text-xs text-slate-400">
+                  Chưa có sản phẩm đổi · Khách chỉ trả hàng
+                </div>
+              ) : (
                 <div className="space-y-3">
                   <div className="relative">
                     <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
@@ -738,7 +1083,7 @@ export const ReturnsPage: React.FC = () => {
                         setShowExchangeDrop(e.target.value.length > 0);
                       }}
                       onFocus={() => setShowExchangeDrop(exchangeSearch.length > 0)}
-                      placeholder="Tìm thêm sản phẩm theo mã hoặc tên..."
+                      placeholder="Tìm theo mã / tên sản phẩm để thêm hàng đổi"
                       className="w-full pl-9 pr-3 py-2 rounded-lg border border-slate-200 text-xs focus:outline-none focus:border-[var(--color-primary)]"
                     />
 
@@ -757,8 +1102,18 @@ export const ReturnsPage: React.FC = () => {
                               onClick={() => handleAddExchangeProduct(p)}
                               className="w-full text-left px-3 py-2 hover:bg-primary-soft text-xs flex justify-between items-center"
                             >
-                              <span>{p.name}</span>
-                              <span className="font-semibold text-slate-600">{formatVND(p.selling_price)}</span>
+                              <div>
+                                <p className="font-medium text-slate-800">{p.name}</p>
+                                <p className="text-[10px] text-slate-400">{p.barcode}</p>
+                              </div>
+                              <div className="text-right">
+                                <span className="font-semibold text-slate-700">
+                                  {formatVND(p.selling_price)}
+                                </span>
+                                <p className="text-[10px] text-emerald-600">
+                                  Tồn: {p.stock_quantity}
+                                </p>
+                              </div>
                             </button>
                           ))}
                       </div>
@@ -768,53 +1123,108 @@ export const ReturnsPage: React.FC = () => {
                   {exchangeItems.length > 0 ? (
                     <div className="overflow-x-auto">
                       <table className="w-full text-left text-xs">
-                        <thead className="bg-slate-50 text-slate-500 uppercase">
+                        <thead className="bg-slate-50 text-slate-500 uppercase font-semibold">
                           <tr>
-                            <th className="py-2 px-3">Sản phẩm</th>
-                            <th className="py-2 px-2 text-center">SL đổi</th>
-                            <th className="py-2 px-3 text-right">Đơn giá</th>
-                            <th className="py-2 px-3 text-right">Thành tiền</th>
-                            <th className="py-2 px-1"></th>
+                            <th className="py-2.5 px-3">SẢN PHẨM</th>
+                            <th className="py-2.5 px-2 text-center">Tồn khả dụng</th>
+                            <th className="py-2.5 px-2 text-center">SL đổi</th>
+                            <th className="py-2.5 px-3 text-right">Đơn giá</th>
+                            <th className="py-2.5 px-3 text-right">Thành tiền</th>
+                            <th className="py-2.5 px-1"></th>
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-100">
                           {exchangeItems.map((item, idx) => (
                             <tr key={item.barcode}>
                               <td className="py-2.5 px-3">
-                                <p className="font-semibold text-slate-800">{item.name}</p>
-                                <p className="text-[11px] text-slate-400 font-mono">{item.barcode}</p>
+                                <p className="font-bold text-slate-800">{item.name}</p>
+                                <p className="text-[11px] text-slate-400">{item.barcode}</p>
+                              </td>
+                              <td className="py-2.5 px-2 text-center font-bold text-emerald-600">
+                                {item.stock_quantity}
                               </td>
                               <td className="py-2.5 px-2 text-center">
-                                <input
-                                  type="number"
-                                  min="1"
-                                  value={item.qty}
-                                  onChange={(e) => {
-                                    const val = Math.max(1, Number(e.target.value) || 1);
-                                    setExchangeItems((prev) =>
-                                      prev.map((it, i) => (i === idx ? { ...it, qty: val } : it))
-                                    );
-                                  }}
-                                  className="w-12 text-center border border-slate-200 rounded px-1 py-0.5 text-xs font-bold"
-                                />
+                                <div className="flex items-center justify-center gap-1">
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      const nextVal = Math.max(1, item.qty - 1);
+                                      setExchangeItems((prev) =>
+                                        prev.map((it, i) =>
+                                          i === idx ? { ...it, qty: nextVal } : it
+                                        )
+                                      );
+                                    }}
+                                    className="w-6 h-6 flex items-center justify-center rounded border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 font-bold text-xs"
+                                  >
+                                    −
+                                  </button>
+                                  <input
+                                    type="number"
+                                    min="1"
+                                    max={item.stock_quantity}
+                                    value={item.qty}
+                                    onChange={(e) => {
+                                      const val = Math.max(1, Number(e.target.value) || 1);
+                                      setExchangeItems((prev) =>
+                                        prev.map((it, i) =>
+                                          i === idx ? { ...it, qty: val } : it
+                                        )
+                                      );
+                                    }}
+                                    className="w-12 text-center border border-slate-300 rounded px-1 py-1 text-xs font-bold"
+                                  />
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      const nextVal = Math.min(item.stock_quantity, item.qty + 1);
+                                      setExchangeItems((prev) =>
+                                        prev.map((it, i) =>
+                                          i === idx ? { ...it, qty: nextVal } : it
+                                        )
+                                      );
+                                    }}
+                                    className="w-6 h-6 flex items-center justify-center rounded border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 font-bold text-xs"
+                                  >
+                                    +
+                                  </button>
+                                </div>
                               </td>
-                              <td className="py-2.5 px-3 text-right text-slate-600">{formatVND(item.price)}</td>
+                              <td className="py-2.5 px-3 text-right text-slate-600">
+                                {formatVND(item.price)}
+                              </td>
                               <td className="py-2.5 px-3 text-right font-bold text-slate-900">
                                 {formatVND(item.qty * item.price)}
                               </td>
-                              <td className="py-2.5 px-2 text-center">
+                              <td className="py-2.5 px-1 text-center">
                                 <button
                                   type="button"
-                                  onClick={() => setExchangeItems((prev) => prev.filter((_, i) => i !== idx))}
-                                  className="text-slate-400 hover:text-primary"
+                                  onClick={() =>
+                                    setExchangeItems((prev) => prev.filter((_, i) => i !== idx))
+                                  }
+                                  className="text-slate-400 hover:text-rose-500 p-1"
+                                  title="Bỏ sản phẩm đổi"
                                 >
-                                  <X className="w-3.5 h-3.5" />
+                                  <X className="w-4 h-4" />
                                 </button>
                               </td>
                             </tr>
                           ))}
                         </tbody>
                       </table>
+
+                      {/* Hàng tổng cuối bảng hàng đổi */}
+                      <div className="mt-3 pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between text-xs text-slate-600 gap-2 bg-slate-50/70 p-3 rounded-xl font-medium">
+                        <span>
+                          Tổng SL đổi: <strong className="text-slate-900">{totalExchangeQty}</strong>
+                        </span>
+                        <span>
+                          Tiền hàng đổi:{' '}
+                          <strong className="text-[var(--color-primary)]">
+                            {formatVND(totalExchangeMoney)}
+                          </strong>
+                        </span>
+                      </div>
                     </div>
                   ) : (
                     <p className="text-xs text-slate-400 text-center py-4">
@@ -828,69 +1238,169 @@ export const ReturnsPage: React.FC = () => {
 
           {/* CỘT PHẢI (4 CỘT): LÝ DO & ĐỐI CHIẾU THANH TOÁN */}
           <div className="lg:col-span-4 space-y-4">
+            {/* Thẻ Lý do & minh chứng */}
             <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-3">
               <h3 className="text-sm font-bold text-slate-800">Lý do & minh chứng</h3>
 
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Lý do đổi/trả *
+                  Lý do đổi/trả <span className="text-rose-500">*</span>
                 </label>
                 <textarea
                   rows={3}
                   value={reason}
                   onChange={(e) => setReason(e.target.value)}
-                  className="w-full p-2.5 rounded-lg border border-slate-200 text-xs focus:outline-none focus:border-[var(--color-primary)]"
+                  placeholder="Nhập lý do đổi/trả hàng..."
+                  className={`w-full p-2.5 rounded-lg border text-xs focus:outline-none ${
+                    hasReasonError
+                      ? 'border-rose-500 focus:border-rose-500'
+                      : 'border-slate-200 focus:border-[var(--color-primary)]'
+                  }`}
                 />
+                {hasReasonError && (
+                  <p className="text-[11px] text-rose-500 font-medium mt-1">Không được bỏ trống!</p>
+                )}
               </div>
 
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Minh chứng *
+                  Minh chứng <span className="text-rose-500">*</span>
                 </label>
-                <EvidenceImageUpload
-                  value={proofImageUrl}
-                  fileName={proofFileName}
-                  onChange={(value, fileName) => {
-                    setProofImageUrl(value);
-                    setProofFileName(fileName);
-                  }}
-                  onRemove={() => {
-                    setProofImageUrl('');
-                    setProofFileName('');
-                  }}
-                  ariaLabel="Chọn ảnh minh chứng đổi trả"
-                />
+                {proofImageUrl ? (
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between rounded-lg border border-sky-100 bg-sky-50/70 px-3 py-2 text-xs">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <CheckCircle className="w-4 h-4 text-emerald-600 shrink-0" />
+                        <div className="truncate">
+                          <p className="truncate font-semibold text-slate-800">
+                            {proofFileName || 'minh-chung.jpg'}
+                          </p>
+                          <p className="text-[10px] text-emerald-700">
+                            Tải thành công · {proofFileSize || '1,2 MB'}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const win = window.open();
+                            if (win) {
+                              win.document.write(
+                                `<img src="${proofImageUrl}" style="max-width:100%;height:auto;margin:auto;display:block;" />`
+                              );
+                            }
+                          }}
+                          className="text-xs font-semibold text-[var(--color-primary)] hover:underline"
+                        >
+                          Xem
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setProofImageUrl('');
+                            setProofFileName('');
+                            setProofFileSize('');
+                          }}
+                          className="text-slate-400 hover:text-rose-500 p-1"
+                          title="Xóa minh chứng"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <div>
+                    <label
+                      className={`flex flex-col items-center justify-center p-4 rounded-xl border-2 border-dashed cursor-pointer transition-colors ${
+                        hasProofError
+                          ? 'border-rose-400 bg-rose-50/20 text-rose-600 hover:bg-rose-50/30'
+                          : 'border-slate-300 bg-slate-50/50 text-slate-500 hover:bg-slate-50'
+                      }`}
+                    >
+                      <UploadCloud
+                        className={`w-6 h-6 mb-1 ${
+                          hasProofError ? 'text-rose-500' : 'text-slate-400'
+                        }`}
+                      />
+                      <span className="text-xs font-medium">Chọn tệp hoặc kéo thả vào đây</span>
+                      <input
+                        type="file"
+                        accept="image/jpeg,image/png,application/pdf"
+                        className="sr-only"
+                        onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          if (!file) return;
+                          const reader = new FileReader();
+                          reader.onload = () => {
+                            if (typeof reader.result === 'string') {
+                              setProofImageUrl(reader.result);
+                              setProofFileName(file.name);
+                              const sizeInMb = (file.size / (1024 * 1024))
+                                .toFixed(1)
+                                .replace('.', ',');
+                              setProofFileSize(`${sizeInMb} MB`);
+                            }
+                          };
+                          reader.readAsDataURL(file);
+                        }}
+                      />
+                    </label>
+                    {hasProofError && (
+                      <p className="text-[11px] text-rose-500 font-medium mt-1">
+                        Không được bỏ trống!
+                      </p>
+                    )}
+                  </div>
+                )}
+                <p className="text-[10px] text-slate-400 mt-1">JPG, PNG, PDF · Tối đa 10 MB / tệp</p>
               </div>
             </div>
 
+            {/* Thẻ Đối chiếu thanh toán */}
             <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-3">
               <h3 className="text-sm font-bold text-slate-800">Đối chiếu thanh toán</h3>
 
               <div className="text-xs space-y-2 pb-3 border-b border-slate-100">
                 <div className="flex justify-between">
                   <span className="text-slate-500">Hóa đơn gốc:</span>
-                  <span className="font-semibold text-slate-800">{formatVND(selectedInvoice.total_amount)}</span>
+                  <span className="font-semibold text-slate-800">
+                    {formatVND(selectedInvoice.total_amount)}
+                  </span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-slate-500">Tiền hàng trả:</span>
-                  <span className="font-semibold text-slate-800">{formatVND(totalReturnMoney)}</span>
+                  <span className="font-semibold text-slate-800">
+                    {hasFormError ? '—' : formatVND(totalReturnMoney)}
+                  </span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-slate-500">Tiền hàng đổi:</span>
-                  <span className="font-semibold text-slate-800">{formatVND(totalExchangeMoney)}</span>
+                  <span className="font-semibold text-slate-800">
+                    {hasFormError ? '—' : formatVND(totalExchangeMoney)}
+                  </span>
                 </div>
               </div>
 
-              {/* Hộp vàng đặc trưng Figma */}
-              <div className="bg-[var(--color-primary-soft)] rounded-xl border border-[var(--border)] p-4 text-center space-y-1">
-                <span className="text-xs font-medium text-slate-700 block">
-                  {difference >= 0 ? 'Cần trả khách' : 'Thu thêm từ khách'}
+              {/* Khung vàng đặc trưng */}
+              <div className="bg-amber-50 rounded-xl border border-amber-200 p-4 text-center space-y-1">
+                <span className="text-xs font-semibold text-amber-900 block">
+                  {hasFormError
+                    ? 'Chưa thể tính chênh lệch'
+                    : difference >= 0
+                    ? 'Cần trả khách'
+                    : 'Khách cần trả'}
                 </span>
-                <span className="text-2xl font-black text-slate-900 block">
-                  {formatVND(Math.abs(difference))}
+                <span className="text-2xl font-black text-amber-950 block">
+                  {hasFormError ? '—' : formatVND(Math.abs(difference))}
                 </span>
-                <span className="text-[10px] text-slate-500 block">
-                  Tiền hàng trả − Tiền hàng đổi
+                <span className="text-[10px] text-amber-700 block">
+                  {hasFormError
+                    ? 'Vui lòng hoàn tất thông tin phía trên'
+                    : difference >= 0
+                    ? 'Tiền hàng trả − Tiền hàng đổi'
+                    : 'Tiền hàng đổi − Tiền hàng trả'}
                 </span>
               </div>
 
@@ -904,12 +1414,16 @@ export const ReturnsPage: React.FC = () => {
                 </button>
                 <button
                   type="button"
+                  disabled={hasFormError || createMutation.isPending}
                   onClick={() => createMutation.mutate()}
-                  disabled={createMutation.isPending}
-                  className="flex-1 py-2.5 bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-white font-bold rounded-lg text-xs flex items-center justify-center gap-1 shadow-sm"
+                  className={`flex-1 py-2.5 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 shadow-sm transition-all ${
+                    hasFormError || createMutation.isPending
+                      ? 'bg-slate-200 text-slate-400 cursor-not-allowed'
+                      : 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                  }`}
                 >
                   <Check className="w-4 h-4" />
-                  Đổi/trả hàng
+                  Đổi/ trả hàng
                 </button>
               </div>
             </div>
@@ -1612,84 +2126,100 @@ export const ReturnsPage: React.FC = () => {
         </button>
       </div>
 
-      {/* 3 Thẻ thống kê chỉ hiển thị trong màn hình chủ cửa hàng */}
-      {isOwner && <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        {/* Thẻ 1: Tổng phiếu đổi trả */}
-        <div className="bg-white rounded-xl border border-slate-200 p-5 flex items-center gap-4">
-          <div className="w-12 h-12 rounded-xl bg-primary-soft text-[var(--color-primary)] flex items-center justify-center shrink-0">
-            <FileText className="w-6 h-6" />
+      {/* Thanh tìm kiếm & bộ lọc chuẩn Figma */}
+      <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-3 shadow-2xs">
+        {/* Hàng tìm kiếm */}
+        <div className="flex gap-2">
+          <div className="relative flex-1">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+            <input
+              type="text"
+              value={searchKeyword}
+              onChange={(e) => setSearchKeyword(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  setActiveSearch(searchKeyword.trim());
+                  setCurrentPage(1);
+                }
+              }}
+              placeholder="Tìm theo từ khóa, mã phiếu hoặc hóa đơn gốc"
+              className="w-full pl-9 pr-3 py-2 rounded-lg border border-slate-200 text-xs focus:outline-none focus:border-[var(--color-primary)]"
+            />
           </div>
-          <div>
-            <p className="text-xs text-slate-500 font-medium">Tổng phiếu đổi trả</p>
-            <p className="text-2xl font-black text-slate-900 mt-0.5">{totalSlipsCount}</p>
-          </div>
-        </div>
-
-        {/* Thẻ 2: Phiếu đổi hàng */}
-        <div className="bg-white rounded-xl border border-slate-200 p-5 flex items-center gap-4">
-          <div className="w-12 h-12 rounded-xl bg-primary-soft text-primary flex items-center justify-center shrink-0">
-            <Clock className="w-6 h-6" />
-          </div>
-          <div>
-            <p className="text-xs text-slate-500 font-medium">Phiếu đổi hàng</p>
-            <p className="text-2xl font-black text-slate-900 mt-0.5">{exchangeSlipsCount}</p>
-          </div>
-        </div>
-
-        {/* Thẻ 3: Phiếu trả hàng */}
-        <div className="bg-white rounded-xl border border-slate-200 p-5 flex items-center gap-4">
-          <div className="w-12 h-12 rounded-xl bg-primary-soft text-primary flex items-center justify-center shrink-0">
-            <CheckCircle className="w-6 h-6" />
-          </div>
-          <div>
-            <p className="text-xs text-slate-500 font-medium">Phiếu trả hàng</p>
-            <p className="text-2xl font-black text-slate-900 mt-0.5">{returnSlipsCount}</p>
-          </div>
-        </div>
-      </div>}
-
-      {/* Filter Box Figma */}
-      <div className="bg-white rounded-xl border border-slate-200 p-4 flex flex-col md:flex-row items-center gap-3">
-        <div className="relative flex-1 w-full">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => {
-              setSearch(e.target.value);
+          <button
+            type="button"
+            onClick={() => {
+              setActiveSearch(searchKeyword.trim());
               setCurrentPage(1);
             }}
-            placeholder="Tìm theo mã phiếu đổi trả..."
-            className="w-full pl-9 pr-3 py-2 rounded-lg border border-slate-200 text-sm focus:outline-none focus:border-[var(--color-primary)]"
-          />
+            className="px-4 py-2 bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-white text-xs font-semibold rounded-lg shadow-sm"
+          >
+            Tìm kiếm
+          </button>
         </div>
 
-        <div className="relative w-full md:w-56">
-          <input
-            type="text"
-            value={dateFilter}
+        {/* Hàng bộ lọc */}
+        <div className="flex flex-wrap items-center gap-3 pt-1 border-t border-slate-100">
+          <div className="flex items-center gap-1.5 text-xs text-slate-600 font-semibold shrink-0">
+            <Filter className="w-4 h-4 text-slate-500" />
+            <span>Bộ lọc:</span>
+          </div>
+
+          <div className="relative">
+            <input
+              type="text"
+              value={dateRange}
+              onChange={(e) => {
+                setDateRange(e.target.value);
+                setCurrentPage(1);
+              }}
+              placeholder="08/11/2026 – 08/11/2026"
+              className="w-52 pl-3 pr-8 py-1.5 rounded-lg border border-slate-200 text-xs text-slate-700 focus:outline-none focus:border-[var(--color-primary)]"
+            />
+            <Calendar className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-2.5 pointer-events-none" />
+          </div>
+
+          <select
+            value={formFilter}
             onChange={(e) => {
-              setDateFilter(e.target.value);
+              setFormFilter(e.target.value as any);
               setCurrentPage(1);
             }}
-            placeholder="Ngày lập phiếu"
-            className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm focus:outline-none focus:border-[var(--color-primary)] text-slate-700"
-          />
-          <Calendar className="w-4 h-4 text-slate-400 absolute right-3 top-2.5 pointer-events-none" />
-        </div>
+            className="px-3 py-1.5 rounded-lg border border-slate-200 text-xs text-slate-700 bg-white focus:outline-none focus:border-[var(--color-primary)]"
+          >
+            <option value="all">Tất cả hình thức</option>
+            <option value="return">Trả hàng</option>
+            <option value="exchange">Đổi hàng</option>
+          </select>
 
-        <select
-          value={statusFilter}
-          onChange={(e) => {
-            setStatusFilter(e.target.value as any);
-            setCurrentPage(1);
-          }}
-          className="w-full md:w-52 px-3 py-2 rounded-lg border border-slate-200 text-sm focus:outline-none focus:border-[var(--color-primary)] text-slate-700 bg-white"
-        >
-          <option value="all">Tất cả trạng thái</option>
-          <option value="recorded">Đã ghi nhận</option>
-          <option value="edited">Đã chỉnh sửa</option>
-        </select>
+          <select
+            value={statusFilter}
+            onChange={(e) => {
+              setStatusFilter(e.target.value as any);
+              setCurrentPage(1);
+            }}
+            className="px-3 py-1.5 rounded-lg border border-slate-200 text-xs text-slate-700 bg-white focus:outline-none focus:border-[var(--color-primary)]"
+          >
+            <option value="all">Tất cả trạng thái</option>
+            <option value="completed">Đã hoàn tất</option>
+            <option value="edited">Đã chỉnh sửa</option>
+          </select>
+
+          <button
+            type="button"
+            onClick={() => {
+              setSearchKeyword('');
+              setActiveSearch('');
+              setDateRange('');
+              setFormFilter('all');
+              setStatusFilter('all');
+              setCurrentPage(1);
+            }}
+            className="text-xs text-slate-500 hover:text-[var(--color-primary)] font-medium px-2 py-1 ml-auto"
+          >
+            Xóa bộ lọc
+          </button>
+        </div>
       </div>
 
       {isLoading && <LoadingSpinner message="Đang tải danh sách phiếu đổi/trả..." />}
@@ -1702,7 +2232,7 @@ export const ReturnsPage: React.FC = () => {
       )}
 
       {!isLoading && !isError && (
-        <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
+        <div className="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-2xs">
           {paginatedSlips.length === 0 ? (
             <EmptyState
               title="Không có phiếu đổi/trả nào"
@@ -1710,84 +2240,98 @@ export const ReturnsPage: React.FC = () => {
             />
           ) : (
             <div className="overflow-x-auto">
-              <table className="ui-table w-full text-left text-sm">
-                <thead className="bg-[var(--color-primary-soft)] text-slate-500 text-xs font-semibold border-b border-slate-100">
+              <table className="ui-table w-full text-left text-xs">
+                <thead className="bg-slate-50 text-slate-500 font-semibold border-b border-slate-100 uppercase">
                   <tr>
-                    <th className="py-3 px-4">Mã phiếu đổi trả</th>
+                    <th className="py-3 px-4">Mã phiếu</th>
                     <th className="py-3 px-4">Hóa đơn gốc</th>
                     <th className="py-3 px-4">Ngày lập</th>
-                    {isOwner && <th className="py-3 px-4">Người lập phiếu</th>}
-                    {isOwner && <th className="py-3 px-4">Hình thức</th>}
-                    {isOwner && <th className="py-3 px-4 text-right">Chênh lệch</th>}
-                    {!isOwner && <th className="py-3 px-4 text-center">Số sản phẩm</th>}
+                    <th className="py-3 px-4">Người lập</th>
+                    <th className="py-3 px-4">Hình thức</th>
+                    <th className="py-3 px-4 text-right">Chênh lệch</th>
                     <th className="py-3 px-4 text-center">Trạng thái</th>
                     <th className="py-3 px-4 text-center">Thao tác</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {paginatedSlips.map((s) => {
-                    const status = slipStatuses[s.id] || (s.status === 'approved' ? 'recorded' : 'edited');
-                    const isEdited = status === 'edited';
-                    const itemsCount = s.items.length + (s.exchange_items?.length || 0);
+                    const isEdited = slipStatuses[s.id] === 'edited';
+                    const diffDisplay = getDifferenceDisplay(s);
 
                     return (
                       <tr key={s.id} className="hover:bg-slate-50/60 transition-colors">
                         <td className="py-3.5 px-4">
                           <button
                             onClick={() => handleViewSlip(s)}
-                            className="font-mono font-bold text-[var(--color-primary)] hover:underline"
+                            className="font-bold text-[var(--color-primary)] hover:underline text-xs"
                           >
                             {s.code}
                           </button>
                         </td>
-                        <td className="py-3.5 px-4 font-mono text-slate-700">
+                        <td className="py-3.5 px-4 font-bold text-[var(--color-primary)] text-xs">
                           {s.original_invoice_code}
                         </td>
-                        <td className="py-3.5 px-4 text-slate-600 text-xs">
-                          {formatDateTime(s.slip_date)}
+                        <td className="py-3.5 px-4 text-xs">
+                          <p className="font-semibold text-slate-800">{formatDate(s.slip_date)}</p>
+                          <p className="text-[11px] text-slate-400">{formatTimeOnly(s.slip_date)}</p>
                         </td>
-                        {isOwner && <td className="py-3.5 px-4 text-slate-700 font-medium">{s.creator_name}</td>}
-                        {isOwner && (
-                          <td className="py-3.5 px-4 text-slate-700">
-                            {s.type === 'return' ? 'Trả hàng' : 'Đổi hàng'}
-                          </td>
-                        )}
-                        {isOwner && (
-                          <td className="py-3.5 px-4 text-right font-medium text-slate-800">
-                            {formatVND(s.difference_amount ?? s.total_refund)}
-                          </td>
-                        )}
-                        {!isOwner && (
-                          <td className="py-3.5 px-4 text-center font-semibold text-slate-800">
-                            {itemsCount}
-                          </td>
-                        )}
+                        <td className="py-3.5 px-4 text-slate-700 font-medium text-xs">
+                          {s.creator_name}
+                        </td>
+                        <td className="py-3.5 px-4 text-slate-700 text-xs">
+                          {s.type === 'return' ? 'Trả hàng' : 'Đổi hàng'}
+                        </td>
+                        <td className="py-3.5 px-4 text-right text-xs">
+                          <p className="font-bold text-slate-900">{diffDisplay.amountText}</p>
+                          <p className={`text-[10px] font-semibold ${diffDisplay.colorClass}`}>
+                            {diffDisplay.label}
+                          </p>
+                        </td>
                         <td className="py-3.5 px-4 text-center">
                           <span
-                            className={`inline-block px-2.5 py-0.5 rounded-full text-xs font-semibold ${
+                            className={`inline-block px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${
                               isEdited
-                                ? 'bg-[var(--color-primary-soft)] text-[var(--color-primary)]'
-                                : 'bg-[color-mix(in_srgb,var(--color-success)_10%,white)] text-[var(--color-success)]'
+                                ? 'bg-sky-50 text-sky-700 border border-sky-200'
+                                : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
                             }`}
                           >
-                            {isEdited ? 'Đã chỉnh sửa' : 'Đã ghi nhận'}
+                            {isEdited ? 'Đã chỉnh sửa' : 'Đã hoàn tất'}
                           </span>
                         </td>
                         <td className="py-3.5 px-4 text-center">
-                          <button
-                            onClick={() => handleViewSlip(s)}
-                            className="text-[var(--color-primary)] hover:underline text-xs font-medium"
-                          >
-                            {isOwner ? 'Xem' : 'Xem chi tiết'}
-                          </button>
-                          {isOwner && (
+                          <div className="flex items-center justify-center gap-3 text-xs font-semibold">
                             <button
-                              onClick={() => handleStartEdit(s)}
-                              className="ml-3 text-slate-500 hover:text-[var(--color-primary)] text-xs font-medium"
+                              onClick={() => handleViewSlip(s)}
+                              className="text-[var(--color-primary)] hover:underline"
+                            >
+                              Xem
+                            </button>
+                            <button
+                              onClick={() => {
+                                if (!isOwner) {
+                                  showError('Chỉ Chủ cửa hàng mới có quyền sửa phiếu.');
+                                  return;
+                                }
+                                handleStartEdit(s);
+                              }}
+                              className="text-slate-600 hover:text-[var(--color-primary)] hover:underline"
                             >
                               Sửa
                             </button>
-                          )}
+                            <button
+                              onClick={() => {
+                                if (!isOwner) {
+                                  showError('Chỉ Chủ cửa hàng mới có quyền xóa phiếu.');
+                                  return;
+                                }
+                                setSlipToDelete(s);
+                                setIsDeleteModalOpen(true);
+                              }}
+                              className="text-rose-600 hover:text-rose-700 hover:underline"
+                            >
+                              Xóa
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     );
@@ -1797,10 +2341,11 @@ export const ReturnsPage: React.FC = () => {
             </div>
           )}
 
-          {/* Phân trang chuẩn Figma: Hiển thị 1–8 trong 36 phiếu đổi trả  8 dòng / trang  < 1 2 3 ... 5 > */}
+          {/* Phân trang chuẩn Figma */}
           <div className="px-5 py-3.5 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-3 bg-white text-xs text-slate-500">
             <span>
-              Hiển thị {filteredSlips.length === 0 ? 0 : (currentPage - 1) * pageSize + 1}–{Math.min(currentPage * pageSize, filteredSlips.length)} trong {filteredSlips.length} phiếu đổi trả
+              Hiển thị {filteredSlips.length === 0 ? 0 : (currentPage - 1) * pageSize + 1}–
+              {Math.min(currentPage * pageSize, filteredSlips.length)} trong {filteredSlips.length} phiếu đổi trả
             </span>
 
             <div className="flex items-center gap-4">
@@ -1837,6 +2382,43 @@ export const ReturnsPage: React.FC = () => {
                   <ChevronRight className="w-4 h-4" />
                 </button>
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL XÁC NHẬN XÓA PHIẾU ĐỔI / TRẢ */}
+      {isDeleteModalOpen && slipToDelete && (
+        <div className="fixed inset-0 bg-black/40 z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-md w-full p-6 space-y-4 shadow-xl animate-in fade-in duration-200">
+            <div className="flex items-center gap-3 text-rose-600">
+              <AlertCircle className="w-6 h-6 shrink-0" />
+              <h3 className="text-base font-bold text-slate-900">Xác nhận xóa phiếu đổi/trả hàng?</h3>
+            </div>
+            <p className="text-xs text-slate-600 leading-relaxed">
+              Bạn có chắc chắn muốn xóa phiếu đổi/trả{' '}
+              <strong className="text-slate-900 font-bold">{slipToDelete.code}</strong>?
+              Thao tác này sẽ hoàn trả lại dữ liệu và không thể hoàn tác.
+            </p>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setIsDeleteModalOpen(false);
+                  setSlipToDelete(null);
+                }}
+                className="px-4 py-2 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 font-medium rounded-lg text-xs"
+              >
+                Hủy bỏ
+              </button>
+              <button
+                type="button"
+                disabled={deleteMutation.isPending}
+                onClick={() => deleteMutation.mutate(slipToDelete.id)}
+                className="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white font-bold rounded-lg text-xs shadow-sm flex items-center gap-1.5"
+              >
+                {deleteMutation.isPending ? 'Đang xóa...' : 'Xác nhận xóa'}
+              </button>
             </div>
           </div>
         </div>

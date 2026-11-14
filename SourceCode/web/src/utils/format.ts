@@ -30,6 +30,28 @@ export function formatDateTime(dateInput?: string | number | Date | null): strin
 }
 
 /**
+ * Định dạng ngày giờ dạng dd/MM/yyyy · HH:mm theo Asia/Ho_Chi_Minh
+ */
+export function formatDateTimeWithDot(dateInput?: string | number | Date | null): string {
+  if (!dateInput) return '';
+  const date = new Date(dateInput);
+  if (isNaN(date.getTime())) return '';
+
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Ho_Chi_Minh',
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).formatToParts(date);
+
+  const get = (type: string) => parts.find((p) => p.type === type)?.value || '';
+  return `${get('day')}/${get('month')}/${get('year')} · ${get('hour')}:${get('minute')}`;
+}
+
+/**
  * Định dạng ngày theo múi giờ Asia/Ho_Chi_Minh: dd/MM/yyyy
  */
 export function formatDate(dateInput?: string | number | Date | null): string {

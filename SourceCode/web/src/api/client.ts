@@ -1144,6 +1144,12 @@ export const api = {
           throw new Error('Nhân viên bắt buộc phải đính kèm ảnh minh chứng tình trạng sản phẩm.');
         }
 
+        if (data.proof_image_url && data.proof_image_url.startsWith('data:')) {
+          if (!data.proof_image_url.startsWith('data:image/jpeg') && !data.proof_image_url.startsWith('data:image/png')) {
+            throw new Error('Định dạng ảnh minh chứng chỉ hỗ trợ JPG hoặc PNG.');
+          }
+        }
+
         const slips = getStorage<DisposalSlip[]>('disposal_slips', INITIAL_DISPOSAL_SLIPS);
         const products = getStorage<Product[]>('products', INITIAL_PRODUCTS);
         const stockError = getStockValidationError(products, data.items);
@@ -1275,6 +1281,12 @@ export const api = {
         if (slipIndex === -1) throw new Error('Không tìm thấy phiếu hủy.');
         if (slips[slipIndex].status === 'approved') {
           throw new Error('Không thể chỉnh sửa phiếu hủy đã duyệt.');
+        }
+
+        if (data.proof_image_url && data.proof_image_url.startsWith('data:')) {
+          if (!data.proof_image_url.startsWith('data:image/jpeg') && !data.proof_image_url.startsWith('data:image/png')) {
+            throw new Error('Định dạng ảnh minh chứng chỉ hỗ trợ JPG hoặc PNG.');
+          }
         }
         const products = getStorage<Product[]>('products', INITIAL_PRODUCTS);
         const stockError = getStockValidationError(products, data.items);
@@ -1620,6 +1632,26 @@ export const api = {
       }
       return apiFetch<ReturnSlip>(`/return-slips/${id}/reject`, {
         method: 'POST',
+      });
+    },
+
+    async delete(id: string): Promise<void> {
+      if (IS_MOCK) {
+        await mockDelay();
+        const currentUser = api.auth.getCurrentUser();
+        if (currentUser?.role !== 'owner') {
+          throw new Error('Chỉ Chủ cửa hàng mới có quyền xóa phiếu đổi/trả.');
+        }
+        const slips = getStorage<ReturnSlip[]>('return_slips', INITIAL_RETURN_SLIPS);
+        const slip = slips.find((s) => s.id === id);
+        if (!slip) throw new Error('Không tìm thấy phiếu đổi/trả.');
+        const filtered = slips.filter((s) => s.id !== id);
+        setStorage('return_slips', filtered);
+        logAudit('Xóa phiếu đổi/trả', 'Phiếu đổi trả', slip.code);
+        return;
+      }
+      return apiFetch<void>(`/return-slips/${id}`, {
+        method: 'DELETE',
       });
     },
   },

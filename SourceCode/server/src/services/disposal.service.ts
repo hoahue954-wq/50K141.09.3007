@@ -50,7 +50,7 @@ function getDateRange(query: DisposalListQuery): { start: Date; end: Date } | un
   return { start, end };
 }
 
-async function toDto(slip: DisposalRecord, includeCostPrice: boolean): Promise<DisposalDto> {
+async function toDto(slip: DisposalRecord, _includeCostPrice = true): Promise<DisposalDto> {
   if (!slip.evidenceUrl) {
     throw new AppError(500, 'Phiếu hủy không có đường dẫn minh chứng.', 'EVIDENCE_MISSING');
   }
@@ -60,12 +60,8 @@ async function toDto(slip: DisposalRecord, includeCostPrice: boolean): Promise<D
     product_name: item.productName,
     unit: item.unit,
     quantity: item.quantity,
-    ...(includeCostPrice
-      ? {
-          cost_price: Number(item.costPrice),
-          total_value: Number(item.totalValue),
-        }
-      : {}),
+    cost_price: Number(item.costPrice),
+    total_value: Number(item.totalValue),
   }));
   return {
     id: slip.id,
@@ -77,9 +73,7 @@ async function toDto(slip: DisposalRecord, includeCostPrice: boolean): Promise<D
     reason: slip.reason,
     proof_image_url: evidenceUrl,
     items,
-    ...(includeCostPrice
-      ? { total_value: items.reduce((sum, item) => sum + (item.total_value ?? 0), 0) }
-      : {}),
+    total_value: items.reduce((sum, item) => sum + (item.total_value ?? 0), 0),
     ...(slip.approvedBy ? { approved_by: slip.approvedBy.fullName } : {}),
     ...(slip.approvedAt ? { approved_at: slip.approvedAt.toISOString() } : {}),
   };
