@@ -112,6 +112,7 @@ export const catalogService = {
         409,
         `Không thể xóa danh mục vì vẫn còn ${productCount} sản phẩm thuộc danh mục này.`,
         'CATEGORY_HAS_PRODUCTS',
+        { productCount },
       );
     }
     await categoryRepository.delete(id);
