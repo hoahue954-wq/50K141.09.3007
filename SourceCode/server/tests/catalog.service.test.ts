@@ -279,6 +279,22 @@ test('does not delete categories that still have products', async () => {
   );
 });
 
+test('deleteCategory includes productCount in error details when category still has products', async () => {
+  categoryRepository.findById = async () => categoryFixture;
+  categoryRepository.countProducts = async () => 3;
+
+  await assert.rejects(
+    () => catalogService.deleteCategory(categoryFixture.id),
+    (err: unknown) => {
+      assert.ok(err instanceof AppError);
+      assert.equal(err.statusCode, 409);
+      assert.equal(err.code, 'CATEGORY_HAS_PRODUCTS');
+      assert.deepEqual(err.details, { productCount: 3 });
+      return true;
+    },
+  );
+});
+
 test('does not discontinue products referenced by invoices', async () => {
   productRepository.findByBarcode = async () => productFixture as unknown as Product & {
     category: { name: string };

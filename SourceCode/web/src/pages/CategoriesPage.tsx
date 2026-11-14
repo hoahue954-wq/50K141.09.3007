@@ -186,12 +186,8 @@ export const CategoriesPage: React.FC = () => {
   });
 
   const handleDeleteClick = (cat: Category) => {
-    const productCount = products.filter((p) => p.category_id === cat.id).length;
-    if (productCount > 0) {
-      setDeleteBlockedCat({ cat, productCount });
-    } else {
-      setDeleteConfirmCat(cat);
-    }
+    // Luôn luôn mở hộp thoại xác nhận xóa trước (giống trang Sản phẩm)
+    setDeleteConfirmCat(cat);
   };
 
   const deleteMutation = useMutation({
@@ -201,6 +197,31 @@ export const CategoriesPage: React.FC = () => {
       setSuccessMessage('Đã xóa danh mục thành công');
       queryClient.invalidateQueries({ queryKey: ['categories'] });
       queryClient.invalidateQueries({ queryKey: ['products'] });
+    },
+    onError: (err: any) => {
+      if (deleteConfirmCat) {
+        const catBeingDeleted = deleteConfirmCat;
+        // Đóng hộp thoại xác nhận xóa
+        setDeleteConfirmCat(null);
+
+        // Lấy số lượng sản phẩm từ details, regex từ message hoặc đếm từ danh sách products
+        let productCount = err?.details?.productCount;
+        if (typeof productCount !== 'number') {
+          const match = err?.message?.match(/(\d+)\s*sản phẩm/);
+          if (match && match[1]) {
+            productCount = parseInt(match[1], 10);
+          }
+        }
+        if (typeof productCount !== 'number') {
+          productCount = products.filter((p) => p.category_id === catBeingDeleted.id).length;
+        }
+
+        // Hiện hộp thoại "Không thể xóa danh mục"
+        setDeleteBlockedCat({
+          cat: catBeingDeleted,
+          productCount,
+        });
+      }
     },
   });
 
