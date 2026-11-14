@@ -64,13 +64,12 @@ export const AppLayout: React.FC = () => {
       <aside className="app-sidebar no-print hidden md:flex flex-col w-[var(--sidebar-width)] bg-primary text-white shrink-0 shadow-lg">
         {/* Brand Logo Figma */}
         <div className="p-4 flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-white/20 flex items-center justify-center shrink-0">
-            <Store className="w-5 h-5 text-white" />
+          <div className="w-11 h-11 rounded-xl bg-white/15 flex items-center justify-center shrink-0">
+            <Store className="w-6 h-6 text-white" />
           </div>
-          <div className="flex flex-col">
-            <span className="font-bold text-base tracking-tight leading-tight">Tạp hóa Hằng</span>
-            <span className="text-xs text-white/70">Quản lý bán hàng</span>
-          </div>
+          <span className="font-bold text-lg text-white tracking-tight leading-tight">
+            Tạp hóa Hằng
+          </span>
         </div>
 
         {/* Section Header Figma */}
@@ -366,7 +365,7 @@ export const AppLayout: React.FC = () => {
             )}
           </div>
 
-          {/* User Badge chuẩn Figma: Circle User icon + Chủ cửa hàng / Nhân viên */}
+          {/* User Badge: Circle User icon + Chủ cửa hàng / Nhân viên */}
           <div className="flex items-center gap-2.5">
             <div className="flex items-center gap-2">
               <div className="w-7 h-7 rounded-full bg-[var(--color-primary-soft)] border border-primary-soft flex items-center justify-center text-primary">
@@ -375,7 +374,6 @@ export const AppLayout: React.FC = () => {
               <span className="text-xs md:text-sm font-semibold text-slate-800">
                 {isOwner ? 'Chủ cửa hàng' : 'Nhân viên'}
               </span>
-              <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
             </div>
           </div>
         </header>
