@@ -966,7 +966,7 @@ export const DisposalsPage: React.FC = () => {
                         </td>
                         <td className="py-3.5 px-4 text-center">
                           <div className="flex items-center justify-center gap-2.5 text-xs">
-                            {isOwner && isPending ? (
+                            {isPending && (isOwner || s.creator_id === user?.id) && (
                               <>
                                 <button
                                   onClick={() => handleOpenEdit(s)}
@@ -980,14 +980,16 @@ export const DisposalsPage: React.FC = () => {
                                 >
                                   <Trash2 className="w-3.5 h-3.5" /> Xóa
                                 </button>
-                                <button
-                                  onClick={() => setApproveSlipId(s.id)}
-                                  className="inline-flex items-center gap-1 text-[var(--color-success)] hover:underline font-semibold"
-                                >
-                                  <Check className="w-3.5 h-3.5" /> Duyệt
-                                </button>
                               </>
-                            ) : null}
+                            )}
+                            {isOwner && isPending && (
+                              <button
+                                onClick={() => setApproveSlipId(s.id)}
+                                className="inline-flex items-center gap-1 text-[var(--color-success)] hover:underline font-semibold"
+                              >
+                                <Check className="w-3.5 h-3.5" /> Duyệt
+                              </button>
+                            )}
                           </div>
                         </td>
                       </tr>

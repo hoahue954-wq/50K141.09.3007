@@ -10,7 +10,22 @@ const queryClient = new QueryClient({
     queries: {
       refetchOnWindowFocus: false,
       staleTime: 1000 * 30, // 30s
-      retry: 1,
+      retry: (failureCount, error: any) => {
+        const status = error?.status ?? error?.statusCode;
+        if (typeof status === 'number' && status >= 400 && status < 500) {
+          return false;
+        }
+        return failureCount < 1;
+      },
+    },
+    mutations: {
+      retry: (failureCount, error: any) => {
+        const status = error?.status ?? error?.statusCode;
+        if (typeof status === 'number' && status >= 400 && status < 500) {
+          return false;
+        }
+        return false;
+      },
     },
   },
 });

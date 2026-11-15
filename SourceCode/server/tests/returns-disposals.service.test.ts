@@ -35,6 +35,15 @@ const staff: AuthenticatedProfile = {
   role: { id: '7340d1db-6392-4e16-9718-a2d5a82f5bc1', code: RoleCode.STAFF, name: 'Nhân viên' },
 };
 
+const owner: AuthenticatedProfile = {
+  id: 'a1b2c3d4-e5f6-4a1b-8c2d-3e4f5a6b7c8d',
+  username: 'owner',
+  fullName: 'Chủ cửa hàng',
+  status: ProfileStatus.ACTIVE,
+  createdAt: new Date(),
+  role: { id: '8240d1db-6392-4e16-9718-a2d5a82f5bc2', code: RoleCode.OWNER, name: 'Chủ cửa hàng' },
+};
+
 const water: DisposalLine = {
   productId: '2d4d61d2-f621-4930-ae7e-65053eb05b08',
   productBarcode: '8930000000001',
@@ -67,6 +76,10 @@ const originalMethods = {
   createCode: disposalRepository.createCode,
   findMany: disposalRepository.findMany,
   findById: disposalRepository.findById,
+  update: disposalRepository.update,
+  softDelete: disposalRepository.softDelete,
+  approve: disposalRepository.approve,
+  reject: disposalRepository.reject,
   upload: evidenceStorage.upload,
   createSignedUrl: evidenceStorage.createSignedUrl,
 };
@@ -82,6 +95,10 @@ afterEach(() => {
     createCode: originalMethods.createCode,
     findMany: originalMethods.findMany,
     findById: originalMethods.findById,
+    update: originalMethods.update,
+    softDelete: originalMethods.softDelete,
+    approve: originalMethods.approve,
+    reject: originalMethods.reject,
   });
   Object.assign(returnRepository, originalReturnMethods);
   Object.assign(evidenceStorage, {
@@ -436,20 +453,153 @@ test('STAFF cannot approve a disposal or return slip', () => {
   assert.equal(receivedError.code, 'FORBIDDEN');
 });
 
-test('STAFF can list and request details for slips created by other users', async () => {
+test('STAFF can list only their own disposal slips, while OWNER lists all', async () => {
   let disposalCreatorId: string | undefined = 'unexpected';
-  let disposalDetailCreatorId: string | undefined = 'unexpected';
-  let returnCreatorId: string | undefined = 'unexpected';
-  let returnDetailCreatorId: string | undefined = 'unexpected';
 
   disposalRepository.findMany = async (options) => {
     disposalCreatorId = options.creatorId;
     return [];
   };
-  disposalRepository.findById = async (_id, creatorId) => {
-    disposalDetailCreatorId = creatorId;
-    return null;
+
+  await disposalService.list({}, staff);
+  assert.equal(disposalCreatorId, staff.id);
+
+  await disposalService.list({}, owner);
+  assert.equal(disposalCreatorId, undefined);
+});
+
+test('STAFF can view details of their own slip, but cannot view another user\'s slip', async () => {
+  const dummySlip = (creatorId: string) => ({
+    id: 'slip-1',
+    code: 'PHH000001',
+    createdAt: new Date(),
+    reason: 'Hàng hỏng',
+    evidenceUrl: 'disposals/test.png',
+    status: ApprovalStatus.PENDING,
+    createdBy: { id: creatorId, fullName: 'Người tạo' },
+    approvedBy: null,
+    approvedAt: null,
+    items: [],
+  } as unknown as DisposalRecord);
+
+  disposalRepository.findById = async () => dummySlip('other-user-id');
+  evidenceStorage.createSignedUrl = async () => 'https://storage.example/signed.png';
+
+  await assert.rejects(
+    () => disposalService.getById('slip-1', staff),
+    (err: any) => err instanceof AppError && err.statusCode === 403 && err.code === 'FORBIDDEN',
+  );
+
+  disposalRepository.findById = async () => dummySlip(staff.id);
+  const staffOwnSlip = await disposalService.getById('slip-1', staff);
+  assert.equal(staffOwnSlip.id, 'slip-1');
+
+  disposalRepository.findById = async () => dummySlip('other-user-id');
+  const ownerViewOther = await disposalService.getById('slip-1', owner);
+  assert.equal(ownerViewOther.id, 'slip-1');
+});
+
+test('STAFF can update and delete their own pending slip, but gets 403 on another user\'s slip', async () => {
+  const dummySlip = (creatorId: string) => ({
+    id: 'slip-1',
+    code: 'PHH000001',
+    createdAt: new Date(),
+    reason: 'Hàng hỏng',
+    evidenceUrl: 'disposals/test.png',
+    status: ApprovalStatus.PENDING,
+    createdBy: { id: creatorId, fullName: 'Người tạo' },
+    approvedBy: null,
+    approvedAt: null,
+    items: [],
+  } as unknown as DisposalRecord);
+
+  evidenceStorage.upload = async () => 'disposals/test/updated.png';
+  evidenceStorage.createSignedUrl = async () => 'https://storage.example/signed-image';
+  disposalRepository.findProducts = async () => [product];
+  let updatedReason = '';
+  disposalRepository.update = async (_id, _userId, input) => {
+    updatedReason = input.reason;
+    return {
+      ...dummySlip(staff.id),
+      reason: input.reason,
+    } as unknown as DisposalRecord;
   };
+  let deletedSlipId = '';
+  disposalRepository.softDelete = async (id, _userId) => {
+    deletedSlipId = id;
+  };
+
+  // Staff updating another user's slip -> 403
+  disposalRepository.findById = async () => dummySlip('other-user-id');
+  await assert.rejects(
+    () => disposalService.update('slip-1', {
+      reason: 'Sửa lý do',
+      proof_image_url: 'data:image/png;base64,AA==',
+      items: [{ barcode: product.barcode, quantity: 1 }],
+    }, staff),
+    (err: any) => err instanceof AppError && err.statusCode === 403 && err.code === 'FORBIDDEN',
+  );
+
+  // Staff updating their own pending slip -> OK
+  disposalRepository.findById = async () => dummySlip(staff.id);
+  const updated = await disposalService.update('slip-1', {
+    reason: 'Sửa lý do hợp lệ',
+    proof_image_url: 'data:image/png;base64,AA==',
+    items: [{ barcode: product.barcode, quantity: 1 }],
+  }, staff);
+  assert.equal(updatedReason, 'Sửa lý do hợp lệ');
+  assert.equal(updated.reason, 'Sửa lý do hợp lệ');
+
+  // Staff deleting another user's slip -> 403
+  disposalRepository.findById = async () => dummySlip('other-user-id');
+  await assert.rejects(
+    () => disposalService.delete('slip-1', staff),
+    (err: any) => err instanceof AppError && err.statusCode === 403 && err.code === 'FORBIDDEN',
+  );
+
+  // Staff deleting their own pending slip -> OK
+  disposalRepository.findById = async () => dummySlip(staff.id);
+  await disposalService.delete('slip-1', staff);
+  assert.equal(deletedSlipId, 'slip-1');
+});
+
+test('STAFF calling approve gets 403, while OWNER calling approve succeeds', async () => {
+  const dummyApprovedSlip = {
+    id: 'slip-1',
+    code: 'PHH000001',
+    createdAt: new Date(),
+    reason: 'Hàng hỏng',
+    evidenceUrl: 'disposals/test.png',
+    status: ApprovalStatus.APPROVED,
+    createdBy: { id: staff.id, fullName: 'Nhân viên' },
+    approvedBy: { id: owner.id, fullName: 'Chủ cửa hàng' },
+    approvedAt: new Date(),
+    items: [],
+  } as unknown as DisposalRecord;
+
+  evidenceStorage.createSignedUrl = async () => 'https://storage.example/signed-image';
+  let approvedById = '';
+  disposalRepository.approve = async (_id, userId) => {
+    approvedById = userId;
+    return dummyApprovedSlip;
+  };
+
+  // Staff calling approve at service level -> 403
+  await assert.rejects(
+    () => disposalService.approve('slip-1', staff),
+    (err: any) => err instanceof AppError && err.statusCode === 403 && err.code === 'FORBIDDEN',
+  );
+
+  // Owner calling approve at service level -> succeeds
+  const approved = await disposalService.approve('slip-1', owner);
+  assert.equal(approved.status, 'approved');
+  assert.equal(approvedById, owner.id);
+});
+
+test('STAFF can list and request details for return slips', async () => {
+  let returnCreatorId: string | undefined = 'unexpected';
+  let returnDetailCreatorId: string | undefined = 'unexpected';
+
   returnRepository.findMany = async (options) => {
     returnCreatorId = options.creatorId;
     return [];
@@ -459,13 +609,9 @@ test('STAFF can list and request details for slips created by other users', asyn
     return null;
   };
 
-  await disposalService.list({}, staff);
   await returnService.list({}, staff);
-  await assert.rejects(() => disposalService.getById('another-users-slip', staff));
   await assert.rejects(() => returnService.getById('another-users-slip', staff));
 
-  assert.equal(disposalCreatorId, undefined);
-  assert.equal(disposalDetailCreatorId, undefined);
   assert.equal(returnCreatorId, undefined);
   assert.equal(returnDetailCreatorId, undefined);
 });

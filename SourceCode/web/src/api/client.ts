@@ -1129,7 +1129,12 @@ export const api = {
     async list(): Promise<DisposalSlip[]> {
       if (IS_MOCK) {
         await mockDelay();
-        return getStorage<DisposalSlip[]>('disposal_slips', INITIAL_DISPOSAL_SLIPS);
+        const slips = getStorage<DisposalSlip[]>('disposal_slips', INITIAL_DISPOSAL_SLIPS);
+        const currentUser = api.auth.getCurrentUser();
+        if (currentUser?.role === 'staff') {
+          return slips.filter((s) => s.creator_id === currentUser.id);
+        }
+        return slips;
       }
       return apiFetch<DisposalSlip[]>('/disposal-slips');
     },
@@ -1290,9 +1295,13 @@ export const api = {
     }): Promise<DisposalSlip> {
       if (IS_MOCK) {
         await mockDelay();
+        const currentUser = api.auth.getCurrentUser();
         const slips = getStorage<DisposalSlip[]>('disposal_slips', INITIAL_DISPOSAL_SLIPS);
         const slipIndex = slips.findIndex((s) => s.id === id);
         if (slipIndex === -1) throw new Error('Không tìm thấy phiếu hủy.');
+        if (currentUser?.role === 'staff' && slips[slipIndex].creator_id !== currentUser.id) {
+          throw new Error('Bạn không có quyền thực hiện thao tác này.');
+        }
         if (slips[slipIndex].status === 'approved') {
           throw new Error('Không thể chỉnh sửa phiếu hủy đã duyệt.');
         }
@@ -1333,9 +1342,13 @@ export const api = {
     async delete(id: string): Promise<void> {
       if (IS_MOCK) {
         await mockDelay();
+        const currentUser = api.auth.getCurrentUser();
         const slips = getStorage<DisposalSlip[]>('disposal_slips', INITIAL_DISPOSAL_SLIPS);
         const slip = slips.find((s) => s.id === id);
         if (!slip) throw new Error('Không tìm thấy phiếu hủy.');
+        if (currentUser?.role === 'staff' && slip.creator_id !== currentUser.id) {
+          throw new Error('Bạn không có quyền thực hiện thao tác này.');
+        }
         if (slip.status === 'approved') {
           throw new Error('Không thể xóa phiếu hủy đã duyệt.');
         }
