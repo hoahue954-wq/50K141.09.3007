@@ -13,7 +13,7 @@ import { invoiceRepository } from '../src/repositories/invoice.repository.js';
 import { activeSalesWhere, reportRepository } from '../src/repositories/report.repository.js';
 import { debtService } from '../src/services/debt.service.js';
 import { invoiceService } from '../src/services/invoice.service.js';
-import { reportService } from '../src/services/report.service.js';
+import { calculateProfit, reportService } from '../src/services/report.service.js';
 import type { AuthenticatedProfile } from '../src/types/auth.js';
 import { AppError } from '../src/utils/AppError.js';
 import { requireRole } from '../src/middlewares/requireRole.js';
@@ -25,7 +25,10 @@ const originalReportMethods = {
   findExpenses: reportRepository.findExpenses,
 };
 const originalDebtMethods = { recordPayment: debtRepository.recordPayment };
-const originalInvoiceMethods = { findById: invoiceRepository.findById };
+const originalInvoiceMethods = {
+  findById: invoiceRepository.findById,
+  listWithQuery: invoiceRepository.listWithQuery,
+};
 const owner: AuthenticatedProfile = {
   id: '98bd2a56-16a5-4db4-b867-3b4ea3a0ea4e',
   username: 'owner',
@@ -299,8 +302,8 @@ test('revenue and profit reports use HCMC calendar dates and saved cost snapshot
     to: '2026-03-10',
     group_by: 'day',
   });
-  assert.equal(dailyProfit.summary.gross_profit, 15);
-  assert.equal(dailyProfit.summary.net_profit, 15);
+  assert.equal(dailyProfit.summary.gross_profit, 14);
+  assert.equal(dailyProfit.summary.net_profit, 14);
 
   const monthly = await reportService.profit({
     from: '2026-03-01',
@@ -311,7 +314,14 @@ test('revenue and profit reports use HCMC calendar dates and saved cost snapshot
   assert.equal(monthly.summary.returned_cost, 3);
   assert.equal(monthly.summary.disposal_cost, 2);
   assert.equal(monthly.summary.expenses, 1);
-  assert.equal(monthly.summary.net_profit, 14);
+  assert.equal(monthly.summary.net_profit, 13);
+});
+
+test('calculateProfit formula: revenue - (cost_of_goods_sold + operating_expenses)', () => {
+  // Test case 1: Không có chi phí vận hành (0)
+  assert.equal(calculateProfit(483000, 345000, 0), 138000);
+  // Test case 2: Có chi phí vận hành (8.745.000)
+  assert.equal(calculateProfit(483000, 345000, 8745000), -8607000);
 });
 
 test('empty report range returns zero-valued periods without errors', async () => {
@@ -342,4 +352,33 @@ test('sales report query excludes soft-deleted invoices', () => {
       { paidAt: null, createdAt: { gte: from, lt: to } },
     ],
   });
+});
+
+test('daily report calculates hourly revenue buckets from 06h to current hour', async () => {
+  reportRepository.findSales = async () => [];
+  reportRepository.findApprovedReturns = async () => [];
+  reportRepository.findApprovedDisposals = async () => [];
+  reportRepository.findExpenses = async () => [];
+  invoiceRepository.listWithQuery = async () => [
+    {
+      id: 'inv1',
+      code: 'BH000001',
+      createdAt: new Date('2026-03-10T01:30:00.000Z'), // 08:30 UTC+7
+      paidAt: new Date('2026-03-10T01:30:00.000Z'),
+      createdBy: { id: 'u1', fullName: 'Nhân viên' },
+      paymentMethod: 'CASH',
+      status: 'PAID',
+      cashGiven: null,
+      changeGiven: null,
+      totalAmount: new Prisma.Decimal(50000),
+      isDeleted: false,
+      details: [],
+    } as any,
+  ];
+
+  const daily = await reportService.daily('2026-03-10');
+  assert.ok(Array.isArray(daily.hourlyRevenue));
+  assert.equal(daily.hourlyRevenue[0]?.time, '06h');
+  const h08 = daily.hourlyRevenue.find((b) => b.time === '08h');
+  assert.equal(h08?.revenue, 50000);
 });

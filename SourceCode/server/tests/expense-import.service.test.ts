@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import { afterEach, test } from 'node:test';
 import { ExpenseCategory, Prisma, ProfileStatus, RoleCode } from '@prisma/client';
 import * as XLSX from 'xlsx';
@@ -215,4 +217,114 @@ test('monthly report accounts for saved expenses and subtracts them from net pro
   assert.equal(report.totalExpenses, 2000000);
   // Doanh thu (10tr) - Giá vốn (6tr) - Chi phí (2tr) = Lợi nhuận ròng (2tr)
   assert.equal(report.netProfit, 2000000);
+});
+
+test('import sample file Chi_phi_van_hanh_Tap_hoa_Hang_T11_2026_v3.xlsx successfully parses 8.745.000 and calculates profit', async () => {
+  const possiblePaths = [
+    path.resolve(process.cwd(), '../../loi-bao-cao/file_mau/Chi_phi_van_hanh_Tap_hoa_Hang_T11_2026_v3.xlsx'),
+    path.resolve(process.cwd(), '../loi-bao-cao/file_mau/Chi_phi_van_hanh_Tap_hoa_Hang_T11_2026_v3.xlsx'),
+    path.resolve(process.cwd(), 'loi-bao-cao/file_mau/Chi_phi_van_hanh_Tap_hoa_Hang_T11_2026_v3.xlsx'),
+    path.resolve('d:/repo-nop/loi-bao-cao/file_mau/Chi_phi_van_hanh_Tap_hoa_Hang_T11_2026_v3.xlsx'),
+  ];
+  let buffer: Buffer | null = null;
+  for (const p of possiblePaths) {
+    if (fs.existsSync(p)) {
+      buffer = fs.readFileSync(p);
+      break;
+    }
+  }
+  assert.ok(buffer, 'Sample excel file must exist');
+
+  const parsed = parseAndValidateExpensesExcel(buffer, 'Chi_phi_van_hanh_Tap_hoa_Hang_T11_2026_v3.xlsx', '11/2026');
+  assert.equal(parsed.items.length, 10);
+  assert.equal(parsed.targetMonth, 11);
+  assert.equal(parsed.targetYear, 2026);
+
+  const totalAmount = parsed.items.reduce((sum, item) => sum + item.amount.toNumber(), 0);
+  assert.equal(totalAmount, 8745000);
+
+  // Kiểm tra đầy đủ các loại chi phí có trong file mẫu
+  const categories = new Set(parsed.items.map((i) => i.category));
+  assert.ok(categories.has(ExpenseCategory.RENT));
+  assert.ok(categories.has(ExpenseCategory.ELECTRICITY));
+  assert.ok(categories.has(ExpenseCategory.SALARY));
+  assert.ok(categories.has(ExpenseCategory.OTHER));
+
+  // Kiểm tra lưu và tính lại lợi nhuận theo công thức Lợi nhuận = Tổng doanh thu - (Tổng giá vốn + Chi phí vận hành)
+  let savedItems: any = null;
+  reportRepository.saveExpenses = async (items: any[]) => {
+    savedItems = items;
+    return { count: items.length } as any;
+  };
+
+  const importResult = await reportService.importExpensesExcel(buffer, 'Chi_phi_van_hanh_Tap_hoa_Hang_T11_2026_v3.xlsx', '11/2026', owner.id);
+  assert.equal(importResult.success, true);
+  assert.equal(importResult.imported_count, 10);
+  assert.equal(importResult.total_amount, 8745000);
+  assert.equal(savedItems?.length, 10);
+
+  // Kiểm tra monthly report với chi phí đã nhập:
+  reportRepository.findSales = async () => [{
+    id: 'inv-nov',
+    code: 'HD-NOV',
+    createdAt: new Date('2026-11-10T08:00:00.000Z'),
+    paidAt: new Date('2026-11-10T08:00:00.000Z'),
+    totalAmount: new Prisma.Decimal(483000), // Tổng doanh thu
+    paymentMethod: 'CASH',
+    details: [{
+      productBarcode: '8930000000001',
+      productName: 'Sản phẩm mẫu',
+      quantity: 1,
+      lineTotal: new Prisma.Decimal(483000),
+      costPrice: new Prisma.Decimal(345000), // Tổng giá vốn
+    }],
+  }];
+  reportRepository.findApprovedReturns = async () => [];
+  reportRepository.findApprovedDisposals = async () => [];
+  reportRepository.findExpenses = async () => parsed.items.map((i) => ({
+    expenseDate: i.expenseDate,
+    amount: i.amount,
+  }));
+
+  const reportWithExpenses = await reportService.monthly(2026, 11);
+  assert.equal(reportWithExpenses.totalRevenue, 483000);
+  assert.equal(reportWithExpenses.totalCostOfGoodsSold, 345000);
+  assert.equal(reportWithExpenses.totalExpenses, 8745000);
+  // 483.000 - (345.000 + 8.745.000) = -8.607.000
+  assert.equal(reportWithExpenses.netProfit, -8607000);
+
+  // Khi chưa có chi phí (0):
+  reportRepository.findExpenses = async () => [];
+  const reportWithoutExpenses = await reportService.monthly(2026, 11);
+  assert.equal(reportWithoutExpenses.totalExpenses, 0);
+  // 483.000 - (345.000 + 0) = 138.000
+  assert.equal(reportWithoutExpenses.netProfit, 138000);
+});
+
+test('parseAndValidateExpensesExcel rejects expense row with future date and reports specific row error', () => {
+  const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000);
+  const tomorrowHcm = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Ho_Chi_Minh',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(tomorrow);
+  const [tY, tM, tD] = tomorrowHcm.split('-');
+  const formattedTomorrow = `${tD}/${tM}/${tY}`;
+
+  const buffer = createExcelBuffer([
+    ['Ngày', 'Loại chi phí', 'Số tiền', 'Ghi chú'],
+    ['01/11/2026', 'Điện', 500000, 'Hàng 2 hợp lệ'],
+    [formattedTomorrow, 'Mặt bằng', 2000000, 'Hàng 3 ngày tương lai'],
+  ]);
+
+  try {
+    parseAndValidateExpensesExcel(buffer, 'future_expense.xlsx');
+    assert.fail('Expected parseAndValidateExpensesExcel to throw');
+  } catch (err: any) {
+    assert.ok(err instanceof AppError);
+    assert.equal(err.statusCode, 400);
+    assert.equal(err.code, 'INVALID_EXCEL_DATA');
+    assert.ok(err.message.includes('Hàng 3, Cột "Ngày": Ngày chi không được lớn hơn ngày hiện tại.'));
+  }
 });

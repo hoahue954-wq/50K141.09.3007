@@ -15,7 +15,7 @@ import {
   PackageX,
   RotateCcw,
   BarChart3,
-  TrendingUp,
+  ChartNoAxesCombined,
   DollarSign,
   LogOut,
   Menu,
@@ -253,7 +253,7 @@ export const AppLayout: React.FC = () => {
                 className="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors text-white/85 hover:bg-white/10 hover:text-white"
               >
                 <div className="flex items-center gap-3">
-                  <TrendingUp className="w-5 h-5 text-white" />
+                  <ChartNoAxesCombined className="w-5 h-5 text-white" />
                   <span>Báo cáo</span>
                 </div>
                 {isReportSubmenuOpen ? (
@@ -409,8 +409,8 @@ export const AppLayout: React.FC = () => {
                   { to: '/returns', label: 'Đổi/trả hàng', icon: <PackageX className="w-5 h-5" /> },
                   ...(isOwner
                     ? [
-                      { to: '/reports?tab=revenue', label: 'Báo cáo doanh thu', icon: <TrendingUp className="w-5 h-5" /> },
-                      { to: '/reports?tab=profit', label: 'Báo cáo lợi nhuận', icon: <TrendingUp className="w-5 h-5" /> },
+                      { to: '/reports?tab=revenue', label: 'Báo cáo doanh thu', icon: <ChartNoAxesCombined className="w-5 h-5" /> },
+                      { to: '/reports?tab=profit', label: 'Báo cáo lợi nhuận', icon: <ChartNoAxesCombined className="w-5 h-5" /> },
                       { to: '/expenses', label: 'Chi phí phát sinh', icon: <DollarSign className="w-5 h-5" /> },
                     ]
                     : []),

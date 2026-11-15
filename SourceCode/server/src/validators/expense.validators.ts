@@ -1,6 +1,7 @@
 import { ExpenseCategory, Prisma } from '@prisma/client';
 import * as XLSX from 'xlsx';
 import { AppError } from '../utils/AppError.js';
+import { getHcmDateString } from '../utils/date.js';
 
 export type ParsedExpenseRow = {
   expenseDate: Date;
@@ -191,6 +192,7 @@ export function parseAndValidateExpensesExcel(
   let colCategory = -1;
   let colAmount = -1;
   let colNotes = -1;
+  let colItemName = -1;
 
   for (let r = 0; r < Math.min(rawRows.length, 5); r++) {
     const row = rawRows[r];
@@ -200,13 +202,18 @@ export function parseAndValidateExpensesExcel(
       if (['ngày', 'date', 'thời gian', 'ngay'].some((kw) => cellText.includes(kw))) {
         colDate = c;
       }
-      if (['loại', 'category', 'khoản chi', 'danh mục', 'chi phí'].some((kw) => cellText.includes(kw))) {
+      if (['loại chi phí', 'loại', 'category'].some((kw) => cellText.includes(kw))) {
         colCategory = c;
+      } else if (colCategory === -1 && ['danh mục', 'khoản chi', 'chi phí'].some((kw) => cellText.includes(kw))) {
+        colCategory = c;
+      }
+      if (['tên khoản chi', 'tên chi phí', 'nội dung chi', 'mặt hàng'].some((kw) => cellText.includes(kw))) {
+        colItemName = c;
       }
       if (['tiền', 'amount', 'số tiền', 'giá trị'].some((kw) => cellText.includes(kw))) {
         colAmount = c;
       }
-      if (['ghi chú', 'mô tả', 'notes', 'note', 'nội dung'].some((kw) => cellText.includes(kw))) {
+      if (['ghi chú', 'mô tả', 'notes', 'note'].some((kw) => cellText.includes(kw))) {
         colNotes = c;
       }
     }
@@ -228,9 +235,7 @@ export function parseAndValidateExpensesExcel(
   const startRow = headerRowIndex >= 0 ? headerRowIndex + 1 : 0;
   const errors: string[] = [];
   const items: ParsedExpenseRow[] = [];
-
-  const now = new Date();
-  const todayEndUtc = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1, 23, 59, 59, 999));
+  const todayHcmStr = getHcmDateString(new Date());
 
   for (let r = startRow; r < rawRows.length; r++) {
     const row = rawRows[r];
@@ -250,16 +255,19 @@ export function parseAndValidateExpensesExcel(
       errors.push(`Hàng ${excelRowNum}, Cột "Ngày": Ngày không hợp lệ hoặc sai định dạng.`);
       rowHasError = true;
     } else {
-      if (parsedDate > todayEndUtc) {
+      const itemYear = parsedDate.getUTCFullYear();
+      const itemMonth = parsedDate.getUTCMonth() + 1;
+      const itemDay = parsedDate.getUTCDate();
+      const itemDateStr = `${itemYear}-${String(itemMonth).padStart(2, '0')}-${String(itemDay).padStart(2, '0')}`;
+
+      if (itemDateStr > todayHcmStr) {
         errors.push(`Hàng ${excelRowNum}, Cột "Ngày": Ngày chi không được lớn hơn ngày hiện tại.`);
         rowHasError = true;
       }
+
       if (parsedMonth) {
-        const itemYear = parsedDate.getUTCFullYear();
-        const itemMonth = parsedDate.getUTCMonth() + 1;
         if (itemYear !== parsedMonth.year || itemMonth !== parsedMonth.month) {
-          const formatted = `${itemYear}-${String(itemMonth).padStart(2, '0')}-${String(parsedDate.getUTCDate()).padStart(2, '0')}`;
-          errors.push(`Hàng ${excelRowNum}, Cột "Ngày": Ngày (${formatted}) không thuộc tháng đã chọn (${parsedMonth.month}/${parsedMonth.year}).`);
+          errors.push(`Hàng ${excelRowNum}, Cột "Ngày": Ngày (${itemDateStr}) không thuộc tháng đã chọn (${parsedMonth.month}/${parsedMonth.year}).`);
           rowHasError = true;
         }
       }
@@ -281,9 +289,19 @@ export function parseAndValidateExpensesExcel(
       rowHasError = true;
     }
 
-    // 4. Ghi chú (tùy chọn)
+    // 4. Ghi chú (tùy chọn: kết hợp Tên khoản chi + Ghi chú nếu có)
+    const rawItemName = colItemName >= 0 && colItemName < row.length ? row[colItemName] : undefined;
     const rawNotes = colNotes >= 0 && colNotes < row.length ? row[colNotes] : undefined;
-    const notes = rawNotes ? String(rawNotes).trim().slice(0, 500) : null;
+    const namePart = rawItemName ? String(rawItemName).trim() : '';
+    const notePart = rawNotes ? String(rawNotes).trim() : '';
+    let notes: string | null = null;
+    if (namePart && notePart) {
+      notes = `${namePart} - ${notePart}`.slice(0, 500);
+    } else if (namePart) {
+      notes = namePart.slice(0, 500);
+    } else if (notePart) {
+      notes = notePart.slice(0, 500);
+    }
 
     if (!rowHasError && parsedDate && parsedCategory && parsedAmount) {
       items.push({

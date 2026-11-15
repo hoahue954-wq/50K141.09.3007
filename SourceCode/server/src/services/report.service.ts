@@ -134,32 +134,34 @@ async function collect(query: ReportRangeQuery) {
   return [...metrics.values()].sort((left, right) => left.key.localeCompare(right.key));
 }
 
+export function calculateProfit(revenue: number, costOfGoodsSold: number, operatingExpenses = 0): number {
+  return revenue - (costOfGoodsSold + operatingExpenses);
+}
+
 function bucketDto(metrics: PeriodMetrics, groupBy: ReportRangeQuery['group_by']) {
   const dates = periodDates(metrics.key, groupBy);
-  const grossProfit = metrics.revenue
-    .sub(metrics.costOfGoodsSold)
-    .add(metrics.returnedCost)
-    .sub(metrics.exchangedCost)
-    .sub(metrics.disposalCost);
-  const expensesToDeduct = groupBy === 'month' ? metrics.expenses : zero();
+  const revenue = metrics.revenue.toNumber();
+  const costOfGoodsSold = metrics.costOfGoodsSold.toNumber();
+  const expenses = metrics.expenses.toNumber();
+  const expensesToDeduct = groupBy === 'month' ? expenses : 0;
   return {
     period: metrics.key,
     period_start: dates.start,
     period_end: dates.end,
-    revenue: metrics.revenue.toNumber(),
+    revenue,
     invoice_count: metrics.invoiceCount,
     payment_methods: {
       cash: metrics.payments.cash.toNumber(),
       transfer: metrics.payments.transfer.toNumber(),
       debt: metrics.payments.debt.toNumber(),
     },
-    cost_of_goods_sold: metrics.costOfGoodsSold.toNumber(),
+    cost_of_goods_sold: costOfGoodsSold,
     returned_cost: metrics.returnedCost.toNumber(),
     exchanged_cost: metrics.exchangedCost.toNumber(),
     disposal_cost: metrics.disposalCost.toNumber(),
-    expenses: metrics.expenses.toNumber(),
-    gross_profit: grossProfit.toNumber(),
-    net_profit: grossProfit.sub(expensesToDeduct).toNumber(),
+    expenses,
+    gross_profit: calculateProfit(revenue, costOfGoodsSold, 0),
+    net_profit: calculateProfit(revenue, costOfGoodsSold, expensesToDeduct),
   };
 }
 
@@ -248,30 +250,23 @@ export const reportService = {
   async profit(query: ReportRangeQuery) {
     const metrics = await collect(query);
     const total = totalMetrics(metrics);
+    const revenue = total.revenue.toNumber();
+    const costOfGoodsSold = total.costOfGoodsSold.toNumber();
+    const expenses = total.expenses.toNumber();
+    const expensesToDeduct = query.group_by === 'month' ? expenses : 0;
     return {
       from: query.from,
       to: query.to,
       group_by: query.group_by,
       summary: {
-        revenue: total.revenue.toNumber(),
-        cost_of_goods_sold: total.costOfGoodsSold.toNumber(),
+        revenue,
+        cost_of_goods_sold: costOfGoodsSold,
         returned_cost: total.returnedCost.toNumber(),
         exchanged_cost: total.exchangedCost.toNumber(),
         disposal_cost: total.disposalCost.toNumber(),
-        expenses: total.expenses.toNumber(),
-        gross_profit: total.revenue
-          .sub(total.costOfGoodsSold)
-          .add(total.returnedCost)
-          .sub(total.exchangedCost)
-          .sub(total.disposalCost)
-          .toNumber(),
-        net_profit: total.revenue
-          .sub(total.costOfGoodsSold)
-          .add(total.returnedCost)
-          .sub(total.exchangedCost)
-          .sub(total.disposalCost)
-          .sub(query.group_by === 'month' ? total.expenses : zero())
-          .toNumber(),
+        expenses,
+        gross_profit: calculateProfit(revenue, costOfGoodsSold, 0),
+        net_profit: calculateProfit(revenue, costOfGoodsSold, expensesToDeduct),
       },
       data: metrics.map((item) => bucketDto(item, query.group_by)),
     };
@@ -284,6 +279,45 @@ export const reportService = {
       invoiceService.list({ date }, true),
     ]);
     const paymentMethods = report.data[0]?.payment_methods ?? { cash: 0, transfer: 0, debt: 0 };
+
+    const todayHcm = getHcmDateString(new Date());
+    const currentHcmHour = Number(new Intl.DateTimeFormat('en-US', {
+      timeZone: 'Asia/Ho_Chi_Minh',
+      hour: 'numeric',
+      hourCycle: 'h23',
+    }).format(new Date()));
+
+    const lastBucketStart = date === todayHcm
+      ? (currentHcmHour < 6 ? 6 : (currentHcmHour % 2 === 0 ? currentHcmHour : currentHcmHour - 1))
+      : 22;
+
+    const hourlyRevenue: { time: string; revenue: number }[] = [];
+    for (let h = 6; h <= lastBucketStart; h += 2) {
+      hourlyRevenue.push({
+        time: `${String(h).padStart(2, '0')}h`,
+        revenue: 0,
+      });
+    }
+
+    for (const inv of invoices) {
+      if (inv.status === 'paid') {
+        const invDate = new Date(inv.paid_at ?? inv.created_at);
+        const invHour = Number(new Intl.DateTimeFormat('en-US', {
+          timeZone: 'Asia/Ho_Chi_Minh',
+          hour: 'numeric',
+          hourCycle: 'h23',
+        }).format(invDate));
+
+        const bucketHour = invHour < 6
+          ? 6
+          : Math.min(lastBucketStart, invHour % 2 === 0 ? invHour : invHour - 1);
+        const bucketIndex = Math.floor((bucketHour - 6) / 2);
+        if (hourlyRevenue[bucketIndex]) {
+          hourlyRevenue[bucketIndex].revenue += inv.total_amount;
+        }
+      }
+    }
+
     return {
       date,
       totalRevenue: report.summary.revenue,
@@ -292,6 +326,7 @@ export const reportService = {
       debtAmount: paymentMethods.debt,
       grossProfit: report.summary.gross_profit,
       invoices,
+      hourlyRevenue,
     };
   },
 
@@ -318,12 +353,18 @@ export const reportService = {
         products.set(detail.productBarcode, current);
       }
     }
+    const totalRevenue = report.summary.revenue;
+    const totalCostOfGoodsSold = report.summary.cost_of_goods_sold;
+    const totalExpenses = report.summary.expenses;
+    const netProfit = calculateProfit(totalRevenue, totalCostOfGoodsSold, totalExpenses);
+
     return {
       year,
       month,
-      totalRevenue: report.summary.revenue,
-      totalExpenses: report.summary.expenses,
-      netProfit: report.summary.net_profit,
+      totalRevenue,
+      totalCostOfGoodsSold,
+      totalExpenses,
+      netProfit,
       soldProducts: [...products.values()].sort((left, right) => right.quantity - left.quantity),
     };
   },

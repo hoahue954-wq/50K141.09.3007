@@ -26,6 +26,30 @@ type ReportTab = 'revenue' | 'profit';
 type RevenuePeriod = 'today' | '7days' | 'month' | 'custom';
 type ProfitPeriod = 'this_month' | 'last_month' | 'custom';
 
+function formatMillionVND(val: number): string {
+  if (!val || val === 0) return '0 tr';
+  const inMillions = val / 1_000_000;
+  const formatted = inMillions.toLocaleString('vi-VN', {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 2,
+  });
+  return `${formatted} tr`;
+}
+
+function getTicksForMax(maxVal: number): number[] | undefined {
+  if (maxVal <= 0) return [0, 20000, 40000, 60000, 80000, 100000];
+  if (maxVal <= 100000) {
+    return [0, 20000, 40000, 60000, 80000, 100000];
+  }
+  if (maxVal <= 1000000) {
+    return [0, 250000, 500000, 750000, 1000000];
+  }
+  const step = Math.pow(10, Math.floor(Math.log10(maxVal)));
+  const niceMax = Math.ceil(maxVal / step) * step;
+  const tickStep = niceMax / 4;
+  return [0, tickStep, tickStep * 2, tickStep * 3, niceMax];
+}
+
 function parseVNDateString(dStr: string): Date | null {
   if (!dStr) return null;
   const trimmed = dStr.trim();
@@ -213,8 +237,8 @@ export const ReportsPage: React.FC = () => {
     },
     onError: (err: any) => {
       setExcelSuccess(null);
-      setExcelError(err.message || 'File Excel không hợp lệ, vui lòng kiểm tra lại!');
-      showError(err.message);
+      setExcelError('File Excel không hợp lệ, vui lòng kiểm tra lại!');
+      showError(err.message || 'File Excel không hợp lệ, vui lòng kiểm tra lại!');
     },
   });
 
@@ -222,6 +246,10 @@ export const ReportsPage: React.FC = () => {
     e.preventDefault();
     setExcelError(null);
     setExcelSuccess(null);
+    if (!excelFile) {
+      setExcelError('File Excel không hợp lệ, vui lòng kiểm tra lại!');
+      return;
+    }
     if (isCostMonthFuture) {
       setExcelError('Tháng lựa chọn không hợp lệ, vui lòng chọn lại!');
       return;
@@ -229,15 +257,61 @@ export const ReportsPage: React.FC = () => {
     importMutation.mutate();
   };
 
-  // Dữ liệu biểu đồ doanh thu từ API
-  const rawRevenueData = (revenueReport?.data ?? []).map((item) => {
-    const label = revenuePeriod === 'month' ? item.period.slice(-2) : item.period.slice(5).replace('-', '/');
-    return {
-      time: label,
-      value: item.revenue,
-      isPeak: false,
-    };
-  });
+  // Dữ liệu biểu đồ doanh thu
+  let rawRevenueData: { time: string; value: number }[] = [];
+  if (revenuePeriod === 'today') {
+    if (dailyReport?.hourlyRevenue && dailyReport.hourlyRevenue.length > 0) {
+      rawRevenueData = dailyReport.hourlyRevenue.map((b: any) => ({
+        time: b.time,
+        value: b.revenue,
+      }));
+    } else {
+      const currentHcmHour = Number(new Intl.DateTimeFormat('en-US', {
+        timeZone: 'Asia/Ho_Chi_Minh',
+        hour: 'numeric',
+        hourCycle: 'h23',
+      }).format(now));
+      const lastBucketStart = currentHcmHour < 6 ? 6 : (currentHcmHour % 2 === 0 ? currentHcmHour : currentHcmHour - 1);
+
+      const buckets: { time: string; value: number }[] = [];
+      for (let h = 6; h <= lastBucketStart; h += 2) {
+        buckets.push({
+          time: `${String(h).padStart(2, '0')}h`,
+          value: 0,
+        });
+      }
+
+      const paidInvoices = (dailyReport?.invoices ?? []).filter(
+        (inv: any) => inv.status === 'paid' || inv.status === 'completed'
+      );
+      for (const inv of paidInvoices) {
+        const invDate = new Date(inv.paid_at || inv.created_at);
+        const invHour = Number(new Intl.DateTimeFormat('en-US', {
+          timeZone: 'Asia/Ho_Chi_Minh',
+          hour: 'numeric',
+          hourCycle: 'h23',
+        }).format(invDate));
+        const bucketHour = invHour < 6
+          ? 6
+          : Math.min(lastBucketStart, invHour % 2 === 0 ? invHour : invHour - 1);
+        const bucketIdx = Math.floor((bucketHour - 6) / 2);
+        if (buckets[bucketIdx]) {
+          buckets[bucketIdx].value += Number(inv.total_amount) || 0;
+        }
+      }
+      rawRevenueData = buckets;
+    }
+  } else {
+    rawRevenueData = (revenueReport?.data ?? []).map((item) => {
+      const parts = item.period.split('-');
+      const label = parts.length === 3 ? `${parts[2]}/${parts[1]}` : item.period;
+      return {
+        time: label,
+        value: item.revenue,
+      };
+    });
+  }
+
   const maxRevenue = Math.max(0, ...rawRevenueData.map((d) => d.value));
   const currentRevenueData = rawRevenueData.map((d) => ({
     ...d,
@@ -248,9 +322,11 @@ export const ReportsPage: React.FC = () => {
   const calculatedChartSum = currentRevenueData.reduce((sum, item) => sum + item.value, 0);
   const totalRevenueVal = isDateRangeInvalid
     ? 0
+    : revenuePeriod === 'today'
+    ? (dailyReport?.totalRevenue ?? calculatedChartSum)
     : revenueReport?.data && revenueReport.data.length > 0
     ? calculatedChartSum
-    : revenueReport?.summary?.total_revenue ?? (revenuePeriod === 'today' ? (dailyReport?.totalRevenue ?? 0) : 0);
+    : revenueReport?.summary?.total_revenue ?? 0;
 
   const totalOrdersVal = isDateRangeInvalid
     ? 0
@@ -269,11 +345,14 @@ export const ReportsPage: React.FC = () => {
   };
 
   // Dữ liệu lợi nhuận từng ngày từ API
-  const rawProfitData = (profitReport?.data ?? []).map((item) => ({
-    day: item.period.slice(-2),
-    profit: item.net_profit,
-    isPeak: false,
-  }));
+  const rawProfitData = (profitReport?.data ?? []).map((item) => {
+    const parts = item.period.split('-');
+    const label = parts.length === 3 ? `${parts[2]}/${parts[1]}` : item.period;
+    return {
+      day: label,
+      profit: item.net_profit,
+    };
+  });
   const maxProfit = Math.max(0, ...rawProfitData.map((d) => d.profit));
   const dailyProfitData = rawProfitData.map((d) => ({
     ...d,
@@ -282,13 +361,13 @@ export const ReportsPage: React.FC = () => {
 
   const monthlyRevenue = monthlyReport?.totalRevenue ?? profitReport?.summary?.revenue ?? 0;
   const monthlyExpenses = monthlyReport?.totalExpenses ?? profitReport?.summary?.expenses ?? 0;
-  const monthlyCost = profitReport?.summary?.cost_of_goods_sold ?? 0;
-  const monthlyProfit = monthlyReport?.netProfit ?? profitReport?.summary?.net_profit ?? 0;
+  const monthlyCost = monthlyReport?.totalCostOfGoodsSold ?? profitReport?.summary?.cost_of_goods_sold ?? 0;
+  const monthlyProfit = monthlyReport?.netProfit ?? profitReport?.summary?.net_profit ?? (monthlyRevenue - (monthlyCost + monthlyExpenses));
 
   // Kiểm tra tháng có dữ liệu kinh doanh không (Mục 23)
   const hasMonthlyBusinessData =
     !isFutureReportMonth &&
-    (monthlyRevenue > 0 || monthlyCost > 0 || monthlyProfit > 0 || monthlyExpenses > 0);
+    (monthlyRevenue > 0 || monthlyCost > 0 || monthlyProfit !== 0 || monthlyExpenses > 0);
 
   const handleSelectRevenuePeriod = (period: RevenuePeriod) => {
     setRevenuePeriod(period);
@@ -333,13 +412,13 @@ export const ReportsPage: React.FC = () => {
       {/* ==================================================================== */}
       {activeTab === 'revenue' && (
         <div className="space-y-6">
-          {/* Card Bộ lọc thời gian chuẩn (Mục 14, 15 - image23) */}
+          {/* Card Bộ lọc thời gian (img03 -> img04) */}
           <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-4">
-            <div>
-              <label className="block text-xs font-bold text-slate-800 mb-2">
+            <div className="flex flex-wrap items-center gap-4">
+              <span className="text-sm font-bold text-slate-800 shrink-0">
                 Thời gian báo cáo
-              </label>
-              <div className="flex flex-wrap gap-2">
+              </span>
+              <div className="flex flex-wrap gap-2 items-center">
                 {(
                   [
                     { id: 'today', label: 'Hôm nay' },
@@ -351,10 +430,10 @@ export const ReportsPage: React.FC = () => {
                   <button
                     key={t.id}
                     onClick={() => handleSelectRevenuePeriod(t.id)}
-                    className={`px-4 py-2 rounded-xl text-xs font-semibold transition-colors ${
+                    className={`px-4 py-2 rounded-xl text-xs transition-colors ${
                       revenuePeriod === t.id
-                        ? 'bg-amber-100 text-amber-900 border border-amber-300 font-bold'
-                        : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
+                        ? 'bg-[#FFF3CD] text-[#0056B3] font-bold border border-[#FFE69C]'
+                        : 'bg-white text-[#64748B] border border-slate-200 hover:bg-slate-50 font-medium'
                     }`}
                   >
                     {t.label}
@@ -363,29 +442,30 @@ export const ReportsPage: React.FC = () => {
               </div>
             </div>
 
-            {/* Hàng chọn ngày (Mục 14, 15) */}
-            <div className="flex flex-col sm:flex-row items-end gap-3 pt-1">
-              <div className="flex-1 w-full sm:w-auto">
-                <label className="block text-xs text-slate-500 mb-1 font-medium">Từ ngày</label>
-                <div className="relative">
+            {/* Chế độ Tùy chọn (img05 -> img06) */}
+            {revenuePeriod === 'custom' && (
+              <div className="flex flex-wrap items-center gap-3 pt-2">
+                <span className="text-xs sm:text-sm font-medium text-slate-700 shrink-0">Từ ngày</span>
+                <div className="relative w-40 sm:w-48">
                   <input
                     type="text"
                     value={fromDate}
-                    onChange={(e) => setFromDate(e.target.value)}
-                    className={`w-full px-3 py-2 pr-9 rounded-xl border text-sm outline-none ${
-                      isDateRangeInvalid ? 'border-red-500 bg-red-50/20' : 'border-slate-200 focus:border-blue-600'
-                    }`}
-                  />
-                  <button
-                    type="button"
+                    readOnly
                     onClick={() => {
                       fromDateInputRef.current?.showPicker?.();
                       fromDateInputRef.current?.focus();
                     }}
-                    className="absolute right-2.5 top-2.5 text-slate-400 hover:text-slate-600"
-                  >
-                    <Calendar className="w-4 h-4" />
-                  </button>
+                    className={`w-full px-3 py-2 pr-9 rounded-xl border text-sm outline-none bg-white cursor-pointer ${
+                      isDateRangeInvalid ? 'border-red-500 bg-red-50/20' : 'border-slate-200 focus:border-blue-600'
+                    }`}
+                  />
+                  <Calendar
+                    onClick={() => {
+                      fromDateInputRef.current?.showPicker?.();
+                      fromDateInputRef.current?.focus();
+                    }}
+                    className="w-4 h-4 text-slate-400 absolute right-2.5 top-2.5 pointer-events-none cursor-pointer"
+                  />
                   <input
                     type="date"
                     ref={fromDateInputRef}
@@ -394,32 +474,32 @@ export const ReportsPage: React.FC = () => {
                       if (e.target.value) {
                         const [y, m, d] = e.target.value.split('-');
                         setFromDate(`${d}/${m}/${y}`);
-                        setRevenuePeriod('custom');
                       }
                     }}
                   />
                 </div>
-              </div>
 
-              <div className="flex-1 w-full sm:w-auto">
-                <label className="block text-xs text-slate-500 mb-1 font-medium">Đến ngày</label>
-                <div className="relative">
+                <span className="text-xs sm:text-sm font-medium text-slate-700 shrink-0">Đến ngày</span>
+                <div className="relative w-40 sm:w-48">
                   <input
                     type="text"
                     value={toDate}
-                    onChange={(e) => setToDate(e.target.value)}
-                    className="w-full px-3 py-2 pr-9 rounded-xl border border-slate-200 text-sm focus:border-blue-600 outline-none"
-                  />
-                  <button
-                    type="button"
+                    readOnly
                     onClick={() => {
                       toDateInputRef.current?.showPicker?.();
                       toDateInputRef.current?.focus();
                     }}
-                    className="absolute right-2.5 top-2.5 text-slate-400 hover:text-slate-600"
-                  >
-                    <Calendar className="w-4 h-4" />
-                  </button>
+                    className={`w-full px-3 py-2 pr-9 rounded-xl border text-sm outline-none bg-white cursor-pointer ${
+                      isDateRangeInvalid ? 'border-red-500 bg-red-50/20' : 'border-slate-200 focus:border-blue-600'
+                    }`}
+                  />
+                  <Calendar
+                    onClick={() => {
+                      toDateInputRef.current?.showPicker?.();
+                      toDateInputRef.current?.focus();
+                    }}
+                    className="w-4 h-4 text-slate-400 absolute right-2.5 top-2.5 pointer-events-none cursor-pointer"
+                  />
                   <input
                     type="date"
                     ref={toDateInputRef}
@@ -428,24 +508,23 @@ export const ReportsPage: React.FC = () => {
                       if (e.target.value) {
                         const [y, m, d] = e.target.value.split('-');
                         setToDate(`${d}/${m}/${y}`);
-                        setRevenuePeriod('custom');
                       }
                     }}
                   />
                 </div>
-              </div>
 
-              <button
-                type="button"
-                onClick={() => {
-                  refetchRevenue();
-                  refetchDaily();
-                }}
-                className="w-full sm:w-auto px-6 py-2.5 bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-white text-sm font-bold rounded-xl shadow-xs transition-colors shrink-0"
-              >
-                Xem báo cáo
-              </button>
-            </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    refetchRevenue();
+                    refetchDaily();
+                  }}
+                  className="px-6 py-2.5 bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-white text-sm font-bold rounded-xl shadow-xs transition-colors shrink-0"
+                >
+                  Xem báo cáo
+                </button>
+              </div>
+            )}
 
             {/* Thông báo lỗi khi ngày bắt đầu > ngày kết thúc (Mục 17 - image25) */}
             {isDateRangeInvalid && (
@@ -535,13 +614,12 @@ export const ReportsPage: React.FC = () => {
                           stroke="#64748B"
                           fontSize={12}
                           tickLine={false}
-                          tickFormatter={(val) =>
-                            val === 0
-                              ? '0 tr'
-                              : `${(val / 1000000).toFixed(val >= 1000000 ? 1 : 2).replace('.0', '')} tr`
-                          }
+                          ticks={getTicksForMax(maxRevenue)}
+                          domain={[0, getTicksForMax(maxRevenue) ? getTicksForMax(maxRevenue)![getTicksForMax(maxRevenue)!.length - 1] : 'auto']}
+                          tickFormatter={formatMillionVND}
                         />
                         <Tooltip
+                          cursor={false}
                           formatter={(value: any) => [formatVND(Number(value) || 0), 'Doanh thu']}
                           labelFormatter={(label) => `Thời gian: ${label}`}
                         />
@@ -553,7 +631,7 @@ export const ReportsPage: React.FC = () => {
                           {currentRevenueData.map((entry, index) => (
                             <Cell
                               key={`cell-${index}`}
-                              fill={entry.isPeak ? '#0056B3' : '#60A5FA'}
+                              fill={entry.isPeak ? '#0056B3' : '#73A6DD'}
                             />
                           ))}
                         </Bar>
@@ -577,18 +655,34 @@ export const ReportsPage: React.FC = () => {
             <h2 className="text-sm font-bold text-slate-800">Nhập dữ liệu chi phí</h2>
             <form onSubmit={handleUploadExcel} className="space-y-3">
               <div className="flex flex-col sm:flex-row gap-3">
-                {/* Ô chọn tháng/năm có icon cuốn lịch bên TRÁI (Mục 19 - image28) */}
+                {/* Ô chọn tháng/năm có icon cuốn lịch bên TRÁI (Mục 19 & 20) */}
                 <div className="relative w-full sm:w-40 shrink-0">
-                  <Calendar className="w-4 h-4 text-slate-400 absolute left-3 top-3 pointer-events-none" />
+                  <Calendar
+                    onClick={() => {
+                      try {
+                        costMonthInputRef.current?.showPicker();
+                      } catch {
+                        costMonthInputRef.current?.focus();
+                      }
+                    }}
+                    className="w-4 h-4 text-slate-400 absolute left-3 top-3 cursor-pointer z-10"
+                  />
                   <input
                     type="text"
                     value={costMonth}
+                    onClick={() => {
+                      try {
+                        costMonthInputRef.current?.showPicker();
+                      } catch {
+                        costMonthInputRef.current?.focus();
+                      }
+                    }}
                     onChange={(e) => {
                       setCostMonth(e.target.value);
                       setExcelError(null);
                     }}
-                    placeholder="mm/yy"
-                    className={`w-full pl-9 pr-3 py-2 rounded-xl border text-sm outline-none ${
+                    placeholder="mm/yyyy"
+                    className={`w-full pl-9 pr-3 py-2 rounded-xl border text-sm outline-none cursor-pointer ${
                       isCostMonthFuture
                         ? 'border-red-500 bg-red-50/20'
                         : 'border-slate-200 focus:border-blue-600'
@@ -608,20 +702,28 @@ export const ReportsPage: React.FC = () => {
                   />
                 </div>
 
-                {/* Khung kéo thả file Excel (Mục 19 & 22) */}
+                {/* Khung kéo thả file Excel (Mục 19, 22 - img13, img14, img17) */}
                 <label
-                  className={`flex-1 border rounded-xl px-4 py-2 flex items-center justify-between text-xs cursor-pointer transition-colors ${
-                    excelError
-                      ? 'border-dashed border-red-500 bg-red-50/20 text-red-600'
-                      : 'border-slate-200 text-slate-500 hover:bg-slate-50'
+                  className={`flex-1 border rounded-xl px-4 py-2 flex items-center gap-2.5 text-xs cursor-pointer transition-colors ${
+                    excelError && !isCostMonthFuture
+                      ? 'border-dashed border-red-500 bg-[#FEF2F2] text-red-600'
+                      : 'border-slate-200 bg-[#F4F6F9] text-[#94A3B8] hover:bg-slate-100/80'
                   }`}
                 >
-                  <span className="truncate">
+                  <Upload
+                    className={`w-4 h-4 shrink-0 ${
+                      excelError && !isCostMonthFuture ? 'text-red-500' : 'text-[#94A3B8]'
+                    }`}
+                  />
+                  <span
+                    className={`truncate ${
+                      excelError && !isCostMonthFuture ? 'text-red-600 font-medium' : ''
+                    }`}
+                  >
                     {excelFile
                       ? `${excelFile.name} • ${Math.round(excelFile.size / 1024)} KB`
                       : 'Kéo thả file Excel hoặc chọn tệp để nhập dữ liệu chi phí'}
                   </span>
-                  <Upload className="w-4 h-4 text-slate-400 ml-2 shrink-0" />
                   <input
                     type="file"
                     accept=".xlsx"
@@ -648,16 +750,16 @@ export const ReportsPage: React.FC = () => {
               {/* Thông báo lỗi khi chọn tháng lớn hơn hiện tại (Mục 25 - image39) */}
               {isCostMonthFuture && (
                 <p className="text-xs text-red-600 font-semibold flex items-center gap-1.5 pt-1">
-                  <AlertCircle className="w-4 h-4 shrink-0" />
-                  Tháng lựa chọn không hợp lệ, vui lòng chọn lại!
+                  <AlertCircle className="w-4 h-4 shrink-0 text-red-600" />
+                  <span>Tháng lựa chọn không hợp lệ, vui lòng chọn lại!</span>
                 </p>
               )}
 
-              {/* Thông báo lỗi file Excel (Mục 22 - image36) */}
+              {/* Thông báo lỗi file Excel (Mục 4 - img16 -> img17) */}
               {excelError && !isCostMonthFuture && (
                 <p className="text-xs text-red-600 font-semibold flex items-center gap-1.5 pt-1">
-                  <AlertCircle className="w-4 h-4 shrink-0" />
-                  <span>{excelError}</span>
+                  <AlertCircle className="w-4 h-4 shrink-0 text-red-600" />
+                  <span>File Excel không hợp lệ, vui lòng kiểm tra lại!</span>
                 </p>
               )}
 
@@ -671,7 +773,7 @@ export const ReportsPage: React.FC = () => {
             </form>
           </div>
 
-          {/* Card 2: Lọc thời gian báo cáo (Mục 20 - image30: Nút Tháng này/Tháng trước cùng dòng) */}
+          {/* Card 2: Lọc thời gian báo cáo (Mục 5 - img18 -> img19) */}
           <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-4">
             <div className="flex items-center gap-4">
               <label className="text-xs font-bold text-slate-800">
@@ -681,9 +783,9 @@ export const ReportsPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => handleSelectProfitPeriod('this_month')}
-                  className={`px-4 py-1.5 rounded-xl text-xs font-semibold transition-colors ${
+                  className={`px-4 py-1.5 rounded-xl text-xs transition-colors ${
                     profitPeriod === 'this_month'
-                      ? 'bg-amber-100 text-amber-900 border border-amber-300 font-bold'
+                      ? 'bg-[#FFF3CD] text-[#0056B3] border border-amber-300 font-bold'
                       : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
                   }`}
                 >
@@ -692,9 +794,9 @@ export const ReportsPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => handleSelectProfitPeriod('last_month')}
-                  className={`px-4 py-1.5 rounded-xl text-xs font-semibold transition-colors ${
+                  className={`px-4 py-1.5 rounded-xl text-xs transition-colors ${
                     profitPeriod === 'last_month'
-                      ? 'bg-amber-100 text-amber-900 border border-amber-300 font-bold'
+                      ? 'bg-[#FFF3CD] text-[#0056B3] border border-amber-300 font-bold'
                       : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
                   }`}
                 >
@@ -703,18 +805,41 @@ export const ReportsPage: React.FC = () => {
               </div>
             </div>
 
+            {/* Cảnh báo chưa có chi phí tháng này (Mục 5 - img19) */}
+            {monthlyExpenses === 0 && !isFutureReportMonth && (
+              <p className="text-xs text-red-600 font-medium flex items-center gap-1.5 pt-0.5">
+                <AlertCircle className="w-4 h-4 shrink-0 text-red-600" />
+                <span>Chưa có dữ liệu chi phí của tháng này, vui lòng nhập chi phí!</span>
+              </p>
+            )}
+
             {/* Dòng chọn tháng: icon Calendar bên TRÁI, nút Xem báo cáo bên cạnh */}
             <div className="flex flex-col sm:flex-row items-center gap-3 pt-1">
               <div className="relative w-full sm:w-64">
-                <Calendar className="w-4 h-4 text-slate-400 absolute left-3 top-3 pointer-events-none" />
+                <Calendar
+                  onClick={() => {
+                    try {
+                      profitMonthInputRef.current?.showPicker();
+                    } catch {
+                      profitMonthInputRef.current?.focus();
+                    }
+                  }}
+                  className="w-4 h-4 text-slate-400 absolute left-3 top-3 cursor-pointer z-10"
+                />
                 <input
                   type="text"
                   value={`Tháng ${selectedProfitMonth}, ${selectedProfitYear}`}
                   readOnly
-                  onClick={() => profitMonthInputRef.current?.showPicker?.()}
+                  onClick={() => {
+                    try {
+                      profitMonthInputRef.current?.showPicker();
+                    } catch {
+                      profitMonthInputRef.current?.focus();
+                    }
+                  }}
                   className={`w-full pl-9 pr-3 py-2 rounded-xl border text-sm bg-white cursor-pointer ${
-                    isFutureReportMonth
-                      ? 'border-red-500 text-red-600'
+                    isFutureReportMonth || monthlyExpenses === 0
+                      ? 'border-red-500 text-slate-800'
                       : 'border-slate-200 text-slate-800'
                   }`}
                 />
@@ -745,7 +870,7 @@ export const ReportsPage: React.FC = () => {
             {/* Thông báo lỗi khi chọn thời gian báo cáo lớn hơn hiện tại (Mục 24 - image38) */}
             {isFutureReportMonth && (
               <p className="text-xs font-semibold text-red-600 flex items-center gap-1.5 pt-1">
-                <AlertCircle className="w-4 h-4 shrink-0" />
+                <AlertCircle className="w-4 h-4 shrink-0 text-red-600" />
                 Khoảng thời gian lựa chọn không hợp lệ, vui lòng chọn lại!
               </p>
             )}
@@ -778,7 +903,7 @@ export const ReportsPage: React.FC = () => {
                       </p>
                       <p className="text-[11px] text-slate-500 mt-2">
                         {monthlyExpenses > 0
-                          ? 'Sau giá vốn và chi phí vận hành'
+                          ? 'Đã trừ giá vốn và chi phí vận hành'
                           : 'Chưa trừ chi phí vận hành'}
                       </p>
                     </div>
@@ -852,24 +977,23 @@ export const ReportsPage: React.FC = () => {
                               stroke="#64748B"
                               fontSize={12}
                               tickLine={false}
-                              tickFormatter={(val) =>
-                                val === 0
-                                  ? '0 tr'
-                                  : `${(val / 1000000).toFixed(1)} tr`
-                              }
+                              ticks={getTicksForMax(maxProfit)}
+                              domain={[0, getTicksForMax(maxProfit) ? getTicksForMax(maxProfit)![getTicksForMax(maxProfit)!.length - 1] : 'auto']}
+                              tickFormatter={formatMillionVND}
                             />
                             <Tooltip
+                              cursor={false}
                               formatter={(value: any) => [
                                 formatVND(Number(value) || 0),
                                 'Lợi nhuận',
                               ]}
-                              labelFormatter={(label) => `Ngày ${label}/${selectedProfitMonth}`}
+                              labelFormatter={(label) => `Thời gian: ${label}`}
                             />
-                            <Bar dataKey="profit" radius={[3, 3, 0, 0]} maxBarSize={20}>
+                            <Bar dataKey="profit" radius={[4, 4, 0, 0]} maxBarSize={18}>
                               {dailyProfitData.map((entry, index) => (
                                 <Cell
                                   key={`profit-cell-${index}`}
-                                  fill={entry.isPeak ? '#0056B3' : '#60A5FA'}
+                                  fill={entry.isPeak ? '#0056B3' : '#73A6DD'}
                                 />
                               ))}
                             </Bar>
