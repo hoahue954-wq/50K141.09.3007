@@ -30,6 +30,22 @@ export const errorHandler: ErrorRequestHandler = (error, _req, res, _next) => {
   }
 
   if (error instanceof Prisma.PrismaClientKnownRequestError) {
+    console.error('Prisma known request error:', {
+      code: error.code,
+      meta: error.meta,
+      message: error.message,
+      stack: error.stack,
+    });
+
+    // Chỉ dùng "Lỗi kết nối cơ sở dữ liệu" cho lỗi kết nối thật (P1001, P1002, P1017)
+    if (error.code === 'P1001' || error.code === 'P1002' || error.code === 'P1017') {
+      res.status(503).json({
+        message: 'Lỗi kết nối cơ sở dữ liệu.',
+        code: 'DATABASE_CONNECTION_ERROR',
+      });
+      return;
+    }
+
     if (error.code === 'P2002') {
       res.status(409).json({ message: 'Dữ liệu đã tồn tại.', code: 'DUPLICATE_RESOURCE' });
       return;
@@ -47,6 +63,36 @@ export const errorHandler: ErrorRequestHandler = (error, _req, res, _next) => {
       res.status(404).json({ message: 'Không tìm thấy dữ liệu cần thao tác.', code: 'NOT_FOUND' });
       return;
     }
+
+    res.status(500).json({ message: 'Đã xảy ra lỗi hệ thống.', code: 'INTERNAL_ERROR' });
+    return;
+  }
+
+  if (error instanceof Prisma.PrismaClientInitializationError) {
+    console.error('Prisma initialization error:', {
+      errorCode: error.errorCode,
+      message: error.message,
+      stack: error.stack,
+    });
+    res.status(503).json({
+      message: 'Lỗi kết nối cơ sở dữ liệu.',
+      code: 'DATABASE_CONNECTION_ERROR',
+    });
+    return;
+  }
+
+  if (
+    error instanceof Prisma.PrismaClientUnknownRequestError ||
+    error instanceof Prisma.PrismaClientRustPanicError ||
+    error instanceof Prisma.PrismaClientValidationError
+  ) {
+    console.error('Prisma unhandled error:', {
+      name: error.name,
+      message: error.message,
+      stack: error.stack,
+    });
+    res.status(500).json({ message: 'Đã xảy ra lỗi hệ thống.', code: 'INTERNAL_ERROR' });
+    return;
   }
 
   console.error('Unhandled request error:', error);

@@ -253,6 +253,185 @@ test('invoice settle alias and customer debt payment use the same ledger operati
   assert.equal(ledgerCalls[1]?.targetInvoiceId, undefined);
 });
 
+test('STAFF can settle debt for an unpaid debt invoice and cost price is omitted in response', async () => {
+  const staff: AuthenticatedProfile = {
+    id: 'b6adf083-c5a4-4d7b-8bc8-173e27c34e1c',
+    username: 'staff',
+    fullName: 'Nhân viên A',
+    status: ProfileStatus.ACTIVE,
+    createdAt: new Date(),
+    role: { id: '7340d1db-6392-4e16-9718-a2d5a82f5bc2', code: RoleCode.STAFF, name: 'Nhân viên' },
+  };
+  const invoiceId = '7c005949-92ea-42e5-b617-2e5ad1a30317';
+  const customerId = '37c43e7b-3276-425f-944a-3ca4ad95ce5a';
+  const debtRecordId = '9c102f0e-d76a-4a14-8f12-709d0378419e';
+  const baseInvoice: NonNullable<Awaited<ReturnType<typeof invoiceRepository.findById>>> = {
+    id: invoiceId,
+    code: 'BH000001',
+    createdAt: new Date(),
+    totalAmount: new Prisma.Decimal(100),
+    cashGiven: null,
+    changeGiven: null,
+    paymentMethod: PaymentMethod.DEBT,
+    status: InvoiceStatus.UNPAID,
+    customerId,
+    createdById: owner.id,
+    paidAt: null,
+    paymentMethodSettled: null,
+    isDeleted: false,
+    deletedById: null,
+    deletedAt: null,
+    createdBy: { id: owner.id, fullName: owner.fullName },
+    customer: { id: customerId, name: 'Khách quen' },
+    details: [
+      {
+        id: 'detail-1',
+        invoiceId,
+        productId: 'product-1',
+        productBarcode: '8930000000001',
+        productName: 'Sản phẩm 1',
+        unit: 'cái',
+        quantity: 1,
+        unitPrice: new Prisma.Decimal(100),
+        costPrice: new Prisma.Decimal(65),
+        lineTotal: new Prisma.Decimal(100),
+      },
+    ],
+    debtRecord: {
+      id: debtRecordId,
+      customerId,
+      invoiceId,
+      amount: new Prisma.Decimal(100),
+      note: null,
+      settledAt: null,
+      createdAt: new Date(),
+    },
+    returnSlips: [],
+  };
+
+  let invoiceState = baseInvoice;
+  let recordedCreatorId = '';
+  debtRepository.recordPayment = async (input, createdById, targetInvoiceId) => {
+    recordedCreatorId = createdById;
+    assert.equal(targetInvoiceId, invoiceId);
+    invoiceState = {
+      ...baseInvoice,
+      status: InvoiceStatus.PAID,
+      paidAt: new Date(),
+      paymentMethodSettled: PaymentMethod.CASH,
+    };
+    return {
+      amountPaid: new Prisma.Decimal(input.amount),
+      paymentMethod: input.payment_method,
+      paidAt: new Date(),
+      allocations: [{ debt_record_id: debtRecordId, invoice_id: invoiceId, amount: 100 }],
+      totalDebt: new Prisma.Decimal(0),
+      customerId,
+    };
+  };
+
+  invoiceRepository.findById = async () => invoiceState;
+
+  const staffResult = await invoiceService.settle(invoiceId, {
+    payment_method: 'CASH',
+    amount_received: 100,
+  }, staff);
+
+  assert.equal(recordedCreatorId, staff.id);
+  assert.equal(staffResult.status, 'paid');
+  assert.equal(staffResult.items.length, 1);
+  assert.equal('cost_price' in staffResult.items[0]!, false);
+
+  // Reset for OWNER test
+  invoiceState = baseInvoice;
+  const ownerResult = await invoiceService.settle(invoiceId, {
+    payment_method: 'CASH',
+    amount_received: 100,
+  }, owner);
+
+  assert.equal(recordedCreatorId, owner.id);
+  assert.equal(ownerResult.status, 'paid');
+  assert.equal(ownerResult.items[0]?.cost_price, 65);
+});
+
+test('settleInvoice handles findById returning null after transaction commits and safely serializes for STAFF', async () => {
+  const staff: AuthenticatedProfile = {
+    id: 'b6adf083-c5a4-4d7b-8bc8-173e27c34e1c',
+    username: 'staff',
+    fullName: 'Nhân viên A',
+    status: ProfileStatus.ACTIVE,
+    createdAt: new Date(),
+    role: { id: '7340d1db-6392-4e16-9718-a2d5a82f5bc2', code: RoleCode.STAFF, name: 'Nhân viên' },
+  };
+  const invoiceId = '7c005949-92ea-42e5-b617-2e5ad1a30318';
+  const customerId = '37c43e7b-3276-425f-944a-3ca4ad95ce5b';
+  const baseInvoice: any = {
+    id: invoiceId,
+    code: 'BH000002',
+    createdAt: new Date(),
+    totalAmount: new Prisma.Decimal(200),
+    cashGiven: null,
+    changeGiven: null,
+    paymentMethod: PaymentMethod.DEBT,
+    status: InvoiceStatus.UNPAID,
+    customerId,
+    createdById: staff.id,
+    paidAt: null,
+    paymentMethodSettled: null,
+    isDeleted: false,
+    deletedById: null,
+    deletedAt: null,
+    createdBy: null, // mô phỏng trường hợp createdBy chưa load hoặc null
+    customer: { id: customerId, name: 'Khách quen 2' },
+    details: [], // mô phỏng details rỗng
+    debtRecord: {
+      id: 'debt-rec-2',
+      customerId,
+      invoiceId,
+      amount: new Prisma.Decimal(200),
+      note: null,
+      settledAt: null,
+      createdAt: new Date(),
+    },
+    returnSlips: [],
+  };
+
+  let findByIdCallCount = 0;
+  invoiceRepository.findById = async () => {
+    findByIdCallCount++;
+    if (findByIdCallCount === 1) {
+      // Trước transaction: trả về hóa đơn UNPAID
+      return baseInvoice;
+    }
+    // Sau khi transaction commit: giả lập findById trả về null (lỗi mạng hoặc delay)
+    return null;
+  };
+
+  let transactionCommitted = false;
+  debtRepository.recordPayment = async (input, createdById, targetInvoiceId) => {
+    transactionCommitted = true;
+    return {
+      amountPaid: new Prisma.Decimal(input.amount),
+      paymentMethod: input.payment_method,
+      paidAt: new Date(),
+      allocations: [{ debt_record_id: 'debt-rec-2', invoice_id: invoiceId, amount: 200 }],
+      totalDebt: new Prisma.Decimal(0),
+      customerId,
+    };
+  };
+
+  const result = await invoiceService.settle(invoiceId, {
+    payment_method: 'TRANSFER',
+    amount_received: 200,
+  }, staff);
+
+  assert.equal(transactionCommitted, true);
+  assert.equal(result.status, 'paid');
+  assert.equal(result.payment_method_settled, 'transfer');
+  assert.equal(result.id, invoiceId);
+  assert.equal(Array.isArray(result.items), true);
+});
+
 test('revenue and profit reports use HCMC calendar dates and saved cost snapshots', async () => {
   reportRepository.findSales = async () => [{
     id: 'invoice',
