@@ -55,6 +55,34 @@ const capitalizeFirst = (str?: string) => {
   return str.charAt(0).toUpperCase() + str.slice(1);
 };
 
+const getErrorMessage = (error: any): string => {
+  const status = error?.status;
+  const code = error?.code;
+  const message = error?.message;
+
+  if (code === 'DATABASE_CONNECTION_ERROR' || status === 503) {
+    return 'Lỗi kết nối cơ sở dữ liệu';
+  }
+
+  if (
+    error?.isNetworkError ||
+    code === 'NETWORK_ERROR' ||
+    message?.includes('Failed to fetch') ||
+    message?.includes('NetworkError') ||
+    message?.includes('network') ||
+    message?.includes('fetch failed') ||
+    error?.name === 'TypeError'
+  ) {
+    return 'Không kết nối được máy chủ, vui lòng thử lại';
+  }
+
+  if (message && typeof message === 'string' && message.trim().length > 0) {
+    return message;
+  }
+
+  return 'Đã xảy ra lỗi hệ thống';
+};
+
 export const InvoicesPage: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const [searchInput, setSearchInput] = useState('');
@@ -66,7 +94,7 @@ export const InvoicesPage: React.FC = () => {
   const [deleteTarget, setDeleteTarget] = useState<Invoice | null>(null);
   const [deleteSuccessBanner, setDeleteSuccessBanner] = useState(false);
   const [settleSuccessPopup, setSettleSuccessPopup] = useState(false);
-  const [settleErrorPopup, setSettleErrorPopup] = useState(false);
+  const [settleErrorMessage, setSettleErrorMessage] = useState<string | null>(null);
 
   // Settlement Form State (cho màn hình Cập nhật trạng thái hóa đơn - Mục 18)
   const [settleMethod, setSettleMethod] = useState<'cash' | 'transfer'>('cash');
@@ -121,9 +149,9 @@ export const InvoicesPage: React.FC = () => {
       queryClient.invalidateQueries({ queryKey: ['products'] });
       queryClient.invalidateQueries({ queryKey: ['dashboard-stats'] });
     },
-    onError: () => {
+    onError: (error: any) => {
       setDeleteTarget(null);
-      setSettleErrorPopup(true);
+      setSettleErrorMessage(getErrorMessage(error));
     },
   });
 
@@ -144,8 +172,8 @@ export const InvoicesPage: React.FC = () => {
       queryClient.invalidateQueries({ queryKey: ['customers'] });
       queryClient.invalidateQueries({ queryKey: ['dashboard-stats'] });
     },
-    onError: () => {
-      setSettleErrorPopup(true);
+    onError: (error: any) => {
+      setSettleErrorMessage(getErrorMessage(error));
     },
   });
 
@@ -603,21 +631,25 @@ export const InvoicesPage: React.FC = () => {
           </div>
         </div>
 
-        {/* Modal lỗi kết nối CSDL (image 78) */}
-        {settleErrorPopup && (
+        {/* Modal hiển thị thông báo lỗi khi cập nhật trạng thái nợ */}
+        {settleErrorMessage && (
           <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-2xs flex items-center justify-center p-4">
             <div className="bg-white rounded-2xl shadow-xl max-w-sm w-full p-6 text-center relative animate-in fade-in zoom-in-95">
               <button
                 type="button"
-                onClick={() => setSettleErrorPopup(false)}
+                onClick={() => setSettleErrorMessage(null)}
                 className="absolute top-4 right-4 text-slate-400 hover:text-slate-600"
               >
                 <X className="w-5 h-5" />
               </button>
               <div className="w-16 h-16 rounded-full bg-red-100 flex items-center justify-center text-red-500 mx-auto mb-4">
-                <Database className="w-8 h-8" />
+                {settleErrorMessage === 'Lỗi kết nối cơ sở dữ liệu' ? (
+                  <Database className="w-8 h-8" />
+                ) : (
+                  <AlertCircle className="w-8 h-8" />
+                )}
               </div>
-              <h3 className="text-base font-bold text-red-600">Lỗi kết nối cơ sở dữ liệu</h3>
+              <h3 className="text-base font-bold text-red-600">{settleErrorMessage}</h3>
             </div>
           </div>
         )}

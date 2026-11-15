@@ -53,9 +53,9 @@ function invoiceDto(invoice: InvoiceRecord, includeCostPrice: boolean): InvoiceD
   return {
     id: invoice.id,
     code: invoice.code,
-    created_at: invoice.createdAt.toISOString(),
-    seller_id: invoice.createdBy.id,
-    seller_name: invoice.createdBy.fullName,
+    created_at: new Date(invoice.createdAt).toISOString(),
+    seller_id: invoice.createdBy?.id ?? (invoice as any).createdById ?? '',
+    seller_name: invoice.createdBy?.fullName ?? '',
     ...(invoice.customerId ? { customer_id: invoice.customerId } : {}),
     ...(invoice.customer ? { customer_name: invoice.customer.name } : {}),
     payment_method: paymentMethodToApi(invoice.paymentMethod),
@@ -63,15 +63,15 @@ function invoiceDto(invoice: InvoiceRecord, includeCostPrice: boolean): InvoiceD
     ...(invoice.cashGiven === null ? {} : { cash_given: Number(invoice.cashGiven) }),
     ...(invoice.changeGiven === null ? {} : { change_given: Number(invoice.changeGiven) }),
     total_amount: Number(invoice.totalAmount),
-    ...(invoice.paidAt ? { paid_at: invoice.paidAt.toISOString() } : {}),
+    ...(invoice.paidAt ? { paid_at: new Date(invoice.paidAt).toISOString() } : {}),
     ...(invoice.paymentMethodSettled &&
     (invoice.paymentMethodSettled === 'CASH' || invoice.paymentMethodSettled === 'TRANSFER')
       ? { payment_method_settled: invoice.paymentMethodSettled.toLowerCase() as 'cash' | 'transfer' }
       : {}),
     is_deleted: invoice.isDeleted,
     ...(invoice.deletedById ? { deleted_by: invoice.deletedById } : {}),
-    ...(invoice.deletedAt ? { deleted_at: invoice.deletedAt.toISOString() } : {}),
-    items: invoice.details.map((detail) => ({
+    ...(invoice.deletedAt ? { deleted_at: new Date(invoice.deletedAt).toISOString() } : {}),
+    items: (invoice.details ?? []).map((detail) => ({
       product_barcode: detail.productBarcode,
       product_name: detail.productName,
       unit: detail.unit,
@@ -218,7 +218,7 @@ export const invoiceService = {
       amountReceived: amount,
       paymentMethod: input.payment_method,
     }, profile);
-    return invoiceDto(saved, profile.role.code === 'OWNER');
+    return invoiceDto(saved, profile.role?.code === 'OWNER');
   },
 
   async delete(id: string, profile: AuthenticatedProfile): Promise<void> {

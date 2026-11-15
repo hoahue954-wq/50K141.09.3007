@@ -205,6 +205,10 @@ async function apiFetch<T>(
     });
   } catch (err: any) {
     if (timer) clearTimeout(timer);
+    if (!err.status && (err.name === 'TypeError' || err.message?.includes('fetch') || err.message?.includes('NetworkError') || err.message?.includes('network'))) {
+      err.isNetworkError = true;
+      if (!err.code) err.code = 'NETWORK_ERROR';
+    }
     throw err;
   }
   if (timer) clearTimeout(timer);
