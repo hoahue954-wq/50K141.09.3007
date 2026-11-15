@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '../api/client';
 import { DisposalSlip, Product } from '../types';
@@ -38,6 +39,7 @@ interface CreateItemRow {
 }
 
 export const DisposalsPage: React.FC = () => {
+  const navigate = useNavigate();
   const [mode, setMode] = useState<PageMode>('list');
   const [selectedSlip, setSelectedSlip] = useState<DisposalSlip | null>(null);
   const [approveSlipId, setApproveSlipId] = useState<string | null>(null);
@@ -770,8 +772,8 @@ export const DisposalsPage: React.FC = () => {
                   </button>
                   <button
                     type="button"
-                    onClick={() => setApproveSlipId(freshSlip.id)}
-                    className="flex-1 py-2.5 bg-[#007a4d] hover:bg-[#006640] text-white font-bold rounded-lg text-sm flex items-center justify-center gap-1.5 shadow-sm transition-colors"
+                    onClick={() => navigate(`/huy-hang/${freshSlip.id}/duyet`)}
+                    className="flex-1 py-2.5 bg-[#28A745] hover:bg-[#218838] text-white font-bold rounded-lg text-sm flex items-center justify-center gap-1.5 shadow-sm transition-colors cursor-pointer"
                   >
                     <Check className="w-4 h-4" />
                     Duyệt phiếu hủy
@@ -790,19 +792,6 @@ export const DisposalsPage: React.FC = () => {
             </div>
           </div>
         </div>
-
-        {/* Modal duyệt theo mục 11 */}
-        <ConfirmModal
-          isOpen={!!approveSlipId}
-          onClose={() => setApproveSlipId(null)}
-          onConfirm={() => approveSlipId && approveMutation.mutate(approveSlipId)}
-          title="Xác nhận duyệt phiếu hủy hàng?"
-          message="Số lượng sản phẩm trong phiếu sẽ bị trừ khỏi tồn kho ngay lập tức và tính vào tổn thất kinh doanh. Bạn có chắc chắn không?"
-          cancelText="Hủy bỏ"
-          confirmText="Duyệt & Trừ kho"
-          type="success"
-          isLoading={approveMutation.isPending}
-        />
 
         {/* Modal từ chối */}
         <ConfirmModal
@@ -966,7 +955,7 @@ export const DisposalsPage: React.FC = () => {
                         </td>
                         <td className="py-3.5 px-4 text-center">
                           <div className="flex items-center justify-center gap-2.5 text-xs">
-                            {isOwner && isPending ? (
+                            {isPending && (isOwner || s.creator_id === user?.id) && (
                               <>
                                 <button
                                   onClick={() => handleOpenEdit(s)}
@@ -980,14 +969,16 @@ export const DisposalsPage: React.FC = () => {
                                 >
                                   <Trash2 className="w-3.5 h-3.5" /> Xóa
                                 </button>
-                                <button
-                                  onClick={() => setApproveSlipId(s.id)}
-                                  className="inline-flex items-center gap-1 text-[var(--color-success)] hover:underline font-semibold"
-                                >
-                                  <Check className="w-3.5 h-3.5" /> Duyệt
-                                </button>
                               </>
-                            ) : null}
+                            )}
+                            {isOwner && isPending && (
+                              <button
+                                onClick={() => navigate(`/huy-hang/${s.id}/duyet`)}
+                                className="inline-flex items-center gap-1 text-[var(--color-success)] hover:underline font-semibold"
+                              >
+                                <Check className="w-3.5 h-3.5" /> Duyệt
+                              </button>
+                            )}
                           </div>
                         </td>
                       </tr>
@@ -999,18 +990,6 @@ export const DisposalsPage: React.FC = () => {
           )}
         </div>
       )}
-      {/* Modal duyệt theo mục 11 */}
-      <ConfirmModal
-        isOpen={!!approveSlipId}
-        onClose={() => setApproveSlipId(null)}
-        onConfirm={() => approveSlipId && approveMutation.mutate(approveSlipId)}
-        title="Xác nhận duyệt phiếu hủy hàng?"
-        message="Số lượng sản phẩm trong phiếu sẽ bị trừ khỏi tồn kho ngay lập tức và tính vào tổn thất kinh doanh. Bạn có chắc chắn không?"
-        cancelText="Hủy bỏ"
-        confirmText="Duyệt & Trừ kho"
-        type="success"
-        isLoading={approveMutation.isPending}
-      />
 
       {/* Modal xóa phiếu hủy theo mục 15 */}
       {deleteSlipId && slipToDelete && (

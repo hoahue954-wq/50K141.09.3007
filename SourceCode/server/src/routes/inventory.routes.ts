@@ -10,7 +10,7 @@ import { requireRole } from '../middlewares/requireRole.js';
 
 export const inventoryRouter = Router();
 
-inventoryRouter.use(authenticate, requireRole(RoleCode.OWNER));
+inventoryRouter.use('/inventory', authenticate, requireRole(RoleCode.OWNER));
 inventoryRouter.get('/inventory', getInventoryStats);
 inventoryRouter.get('/inventory/stats', getInventoryStats);
 inventoryRouter.get('/inventory/low-stock', getLowStock);

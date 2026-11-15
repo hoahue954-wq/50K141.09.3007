@@ -155,6 +155,7 @@ export const disposalService = {
     const limit = query.limit ?? 50;
     const dateRange = getDateRange(query);
     const slips = await disposalRepository.findMany({
+      ...(profile.role.code === 'STAFF' ? { creatorId: profile.id } : {}),
       ...(query.status ? { status: query.status } : {}),
       ...(query.search ? { search: query.search } : {}),
       ...(dateRange ? { dateRange } : {}),
@@ -166,6 +167,9 @@ export const disposalService = {
   async getById(id: string, profile: AuthenticatedProfile): Promise<DisposalDto> {
     const slip = await disposalRepository.findById(id);
     if (!slip) throw new AppError(404, 'Không tìm thấy phiếu hủy.', 'DISPOSAL_NOT_FOUND');
+    if (profile.role.code === 'STAFF' && slip.createdBy.id !== profile.id) {
+      throw new AppError(403, 'Bạn không có quyền thực hiện thao tác này.', 'FORBIDDEN');
+    }
     return toDto(slip, profile.role.code === 'OWNER');
   },
 
@@ -182,6 +186,9 @@ export const disposalService = {
   async update(id: string, input: UpdateDisposalInput, profile: AuthenticatedProfile): Promise<DisposalDto> {
     const existing = await disposalRepository.findById(id);
     if (!existing) throw new AppError(404, 'Không tìm thấy phiếu hủy.', 'DISPOSAL_NOT_FOUND');
+    if (profile.role.code === 'STAFF' && existing.createdBy.id !== profile.id) {
+      throw new AppError(403, 'Bạn không có quyền thực hiện thao tác này.', 'FORBIDDEN');
+    }
     if (existing.status !== 'PENDING') {
       throw new AppError(409, 'Chỉ được sửa phiếu hủy đang chờ duyệt.', 'DISPOSAL_NOT_PENDING');
     }
@@ -191,14 +198,25 @@ export const disposalService = {
   },
 
   async approve(id: string, profile: AuthenticatedProfile): Promise<DisposalDto> {
+    if (profile.role.code !== 'OWNER') {
+      throw new AppError(403, 'Bạn không có quyền thực hiện thao tác này.', 'FORBIDDEN');
+    }
     return toDto(await disposalRepository.approve(id, profile.id), true);
   },
 
   async reject(id: string, profile: AuthenticatedProfile): Promise<DisposalDto> {
+    if (profile.role.code !== 'OWNER') {
+      throw new AppError(403, 'Bạn không có quyền thực hiện thao tác này.', 'FORBIDDEN');
+    }
     return toDto(await disposalRepository.reject(id, profile.id), true);
   },
 
   async delete(id: string, profile: AuthenticatedProfile): Promise<void> {
+    const existing = await disposalRepository.findById(id);
+    if (!existing) throw new AppError(404, 'Không tìm thấy phiếu hủy.', 'DISPOSAL_NOT_FOUND');
+    if (profile.role.code === 'STAFF' && existing.createdBy.id !== profile.id) {
+      throw new AppError(403, 'Bạn không có quyền thực hiện thao tác này.', 'FORBIDDEN');
+    }
     await disposalRepository.softDelete(id, profile.id);
   },
 };

@@ -62,13 +62,8 @@ const ownerOnlyEndpoints = [
   'GET /inventory/transactions',
   'POST /disposals/:id/approve',
   'POST /disposals/:id/reject',
-  'PATCH /disposals/:id',
-  'DELETE /disposals/:id',
   'POST /disposal-slips/:id/approve',
   'POST /disposal-slips/:id/reject',
-  'PATCH /disposal-slips/:id',
-  'PUT /disposal-slips/:id',
-  'DELETE /disposal-slips/:id',
   'POST /returns/:id/approve',
   'POST /returns/:id/reject',
   'PATCH /returns/:id',
@@ -83,6 +78,16 @@ const ownerOnlyEndpoints = [
   'GET /reports/daily',
   'GET /reports/monthly',
   'POST /reports/expenses/import',
+];
+
+const ownerAndStaffEndpoints = [
+  'POST /disposals',
+  'POST /disposal-slips',
+  'PATCH /disposals/:id',
+  'DELETE /disposals/:id',
+  'PATCH /disposal-slips/:id',
+  'PUT /disposal-slips/:id',
+  'DELETE /disposal-slips/:id',
 ];
 
 function routerHasAuthenticate(router: Router): boolean {
@@ -142,6 +147,19 @@ for (const endpoint of ownerOnlyEndpoints) {
     assert.ok(staffError instanceof AppError);
     assert.equal(staffError.statusCode, 403);
     assert.equal(staffError.code, 'FORBIDDEN');
+    assert.ok(unauthenticatedError instanceof AppError);
+    assert.equal(unauthenticatedError.statusCode, 401);
+    assert.equal(unauthenticatedError.code, 'AUTH_REQUIRED');
+  });
+}
+
+for (const endpoint of ownerAndStaffEndpoints) {
+  test(`OWNER_AND_STAFF endpoint guard allows STAFF and rejects missing auth: ${endpoint}`, () => {
+    const middleware = requireRole(RoleCode.OWNER, RoleCode.STAFF);
+    const staffError = invoke(middleware, staffProfile);
+    const unauthenticatedError = invoke(middleware);
+
+    assert.equal(staffError, undefined);
     assert.ok(unauthenticatedError instanceof AppError);
     assert.equal(unauthenticatedError.statusCode, 401);
     assert.equal(unauthenticatedError.code, 'AUTH_REQUIRED');

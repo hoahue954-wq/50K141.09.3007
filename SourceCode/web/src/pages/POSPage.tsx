@@ -849,8 +849,17 @@ export const POSPage: React.FC = () => {
       {/* ============================================================== */}
       {step === 'success' && completedInvoice && (
         <div className="space-y-6">
-          <div>
-            <h1 className="text-2xl font-bold text-[#0056B3] tracking-tight">Hoàn tất đơn hàng</h1>
+          <div className="flex items-center justify-between">
+            <div>
+              <h1 className="text-2xl font-bold text-[#0056B3] tracking-tight">Hoàn tất đơn hàng</h1>
+            </div>
+            <button
+              onClick={handleResetOrder}
+              className="px-4 py-2 bg-[#0056B3] hover:bg-[#00458F] text-white text-xs font-bold rounded-xl flex items-center gap-1.5 transition-colors cursor-pointer"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Tạo đơn hàng mới</span>
+            </button>
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
