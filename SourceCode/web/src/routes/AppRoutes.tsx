@@ -11,6 +11,7 @@ import { CategoriesPage } from '../pages/CategoriesPage';
 import { PurchaseOrdersPage } from '../pages/PurchaseOrdersPage';
 import { InventoryPage } from '../pages/InventoryPage';
 import { DisposalsPage } from '../pages/DisposalsPage';
+import { ApproveDisposalPage } from '../pages/ApproveDisposalPage';
 import { ReturnsPage } from '../pages/ReturnsPage';
 import { ReportsPage } from '../pages/ReportsPage';
 import { ExpensesPage } from '../pages/ExpensesPage';
@@ -89,6 +90,22 @@ export const AppRoutes: React.FC = () => {
           }
         />
         <Route path="disposals" element={<DisposalsPage />} />
+        <Route
+          path="huy-hang/:id/duyet"
+          element={
+            <OwnerOnlyRoute>
+              <ApproveDisposalPage />
+            </OwnerOnlyRoute>
+          }
+        />
+        <Route
+          path="disposals/:id/approve"
+          element={
+            <OwnerOnlyRoute>
+              <ApproveDisposalPage />
+            </OwnerOnlyRoute>
+          }
+        />
         <Route path="returns" element={<ReturnsPage />} />
 
         {/* CÁC ROUTE CHỈ CHỦ MỚI ĐƯỢC TRUY CẬP (SPEC MỤC 8) */}

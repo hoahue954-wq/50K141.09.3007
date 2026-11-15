@@ -1139,6 +1139,17 @@ export const api = {
       return apiFetch<DisposalSlip[]>('/disposal-slips');
     },
 
+    async getById(id: string): Promise<DisposalSlip> {
+      if (IS_MOCK) {
+        await mockDelay();
+        const slips = getStorage<DisposalSlip[]>('disposal_slips', INITIAL_DISPOSAL_SLIPS);
+        const slip = slips.find((s) => s.id === id);
+        if (!slip) throw new Error('Không tìm thấy phiếu hủy.');
+        return slip;
+      }
+      return apiFetch<DisposalSlip>(`/disposal-slips/${id}`);
+    },
+
     async create(data: {
       reason: string;
       proof_image_url?: string;

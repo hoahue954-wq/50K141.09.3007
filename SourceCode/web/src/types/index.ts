@@ -115,6 +115,7 @@ export interface DisposalSlip {
   items: DisposalSlipItem[];
   reason: string;
   proof_image_url?: string; // Bắt buộc đối với Nhân viên
+  total_value?: number;
   approved_by?: string;
   approved_at?: string;
 }

@@ -53,7 +53,10 @@ export const AppLayout: React.FC = () => {
     '/expenses': 'Chi phí phát sinh',
   };
 
-  const currentBreadcrumb = pageTitleMap[location.pathname] || 'Tổng quan';
+  const currentBreadcrumb =
+    location.pathname.startsWith('/disposals') || location.pathname.startsWith('/huy-hang')
+      ? 'Hủy hàng'
+      : pageTitleMap[location.pathname] || 'Tổng quan';
   const searchParams = new URLSearchParams(location.search);
   const reportTab = searchParams.get('tab') || 'revenue';
   const isReportsPage = location.pathname === '/reports';
@@ -211,19 +214,28 @@ export const AppLayout: React.FC = () => {
           {/* Hủy hàng */}
           <NavLink
             to="/disposals"
-            className={({ isActive }) =>
-              `flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors ${isActive
-                ? 'bg-white text-[var(--color-primary)] font-bold shadow-xs'
-                : 'text-white/85 hover:bg-white/10 hover:text-white'
-              }`
-            }
+            className={() => {
+              const isActive =
+                location.pathname.startsWith('/disposals') ||
+                location.pathname.startsWith('/huy-hang');
+              return `flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors ${
+                isActive
+                  ? 'bg-white text-[var(--color-primary)] font-bold shadow-xs'
+                  : 'text-white/85 hover:bg-white/10 hover:text-white'
+              }`;
+            }}
           >
-            {({ isActive }) => (
-              <>
-                <ArrowLeftRight className={`w-5 h-5 ${isActive ? 'text-[var(--color-primary)]' : 'text-white'}`} />
-                <span>Hủy hàng</span>
-              </>
-            )}
+            {() => {
+              const isActive =
+                location.pathname.startsWith('/disposals') ||
+                location.pathname.startsWith('/huy-hang');
+              return (
+                <>
+                  <ArrowLeftRight className={`w-5 h-5 ${isActive ? 'text-[var(--color-primary)]' : 'text-white'}`} />
+                  <span>Hủy hàng</span>
+                </>
+              );
+            }}
           </NavLink>
 
           {/* Đổi/trả hàng */}
