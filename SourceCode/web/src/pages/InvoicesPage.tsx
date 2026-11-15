@@ -149,7 +149,9 @@ export const InvoicesPage: React.FC = () => {
     },
   });
 
-  const debtCount = invoices.filter((inv) => inv.status === 'unpaid').length;
+  const debtCount = invoices.filter(
+    (inv) => inv.payment_method === 'debt' || inv.status === 'unpaid'
+  ).length;
   const totalPages = Math.ceil(invoices.length / PAGE_SIZE);
   const paged = invoices.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
 
@@ -627,7 +629,7 @@ export const InvoicesPage: React.FC = () => {
   // 2. MÀN HÌNH CHI TIẾT HÓA ĐƠN (Mục 10-15 - image60 -> image70)
   // ──────────────────────────────────────────────────────────────────────────
   if (selectedInvoice) {
-    const isPaid = selectedInvoice.status === 'paid';
+    const isPaid = selectedInvoice.payment_method !== 'debt';
     const totalQty = selectedInvoice.items.reduce((s, i) => s + i.quantity, 0);
     const customerName =
       selectedInvoice.customer_name === 'Khách quen mẫu'
@@ -755,13 +757,13 @@ export const InvoicesPage: React.FC = () => {
                 <p className="text-xs text-slate-400 mb-1">Trạng thái</p>
                 <div
                   className={`flex items-center gap-1.5 font-bold ${
-                    isPaid ? 'text-emerald-600' : 'text-blue-700'
+                    isPaid ? 'text-emerald-600' : 'text-[#DC3545]'
                   }`}
                 >
                   {isPaid ? (
                     <CheckCircle2 className="w-4 h-4 text-emerald-600" />
                   ) : (
-                    <AlertCircle className="w-4 h-4 text-blue-700" />
+                    <AlertCircle className="w-4 h-4 text-[#DC3545]" />
                   )}
                   <span>{isPaid ? 'Đã thanh toán' : 'Chưa thanh toán'}</span>
                 </div>
@@ -992,7 +994,7 @@ export const InvoicesPage: React.FC = () => {
                   </tr>
                 ) : (
                   paged.map((inv) => {
-                    const isPaid = inv.status === 'paid';
+                    const isPaid = inv.payment_method !== 'debt';
                     const customerName =
                       inv.customer_name === 'Khách quen mẫu'
                         ? 'Trần Văn Bình'
@@ -1011,7 +1013,7 @@ export const InvoicesPage: React.FC = () => {
                         <td className="py-3.5 px-4">
                           <span
                             className={`text-xs font-semibold ${
-                              isPaid ? 'text-emerald-600' : 'text-red-600'
+                              isPaid ? 'text-emerald-600' : 'text-[#DC3545]'
                             }`}
                           >
                             {isPaid ? 'Đã thanh toán' : 'Chưa thanh toán'}
@@ -1019,12 +1021,10 @@ export const InvoicesPage: React.FC = () => {
                         </td>
                         <td className="py-3.5 px-4 text-slate-700">{customerName}</td>
                         <td className="py-3.5 px-4">
-                          {isPaid ? (
-                            <span className="inline-flex items-center gap-1.5 text-xs text-slate-600">
-                              <PaymentIcon method={inv.payment_method} />
-                              {paymentLabel(inv.payment_method)}
-                            </span>
-                          ) : null}
+                          <span className="inline-flex items-center gap-1.5 text-xs text-slate-600">
+                            <PaymentIcon method={inv.payment_method} />
+                            {paymentLabel(inv.payment_method)}
+                          </span>
                         </td>
                         <td className="py-3.5 px-4 text-right font-bold text-slate-900">
                           {formatVND(inv.total_amount)}

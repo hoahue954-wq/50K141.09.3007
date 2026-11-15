@@ -485,15 +485,29 @@ export const api = {
         if (!/^\d{13}$/.test(product.barcode)) {
           throw new Error('Mã vạch sản phẩm phải gồm đúng 13 chữ số.');
         }
-        if (products.some((p) => p.barcode === product.barcode)) {
-          throw new Error(`Mã vạch ${product.barcode} đã tồn tại trong hệ thống.`);
+        const barcodeExists = products.some((p) => p.barcode === product.barcode);
+        const nameExists = products.some(
+          (p) => p.name.trim().toLowerCase() === product.name.trim().toLowerCase()
+        );
+        if (barcodeExists && nameExists) {
+          const err: any = new Error(
+            'Tên sản phẩm đã tồn tại. Mã vạch đã tồn tại trong hệ thống. Vui lòng sử dụng tên và mã vạch khác.'
+          );
+          err.status = 409;
+          err.code = 'PRODUCT_DUPLICATE_BOTH';
+          throw err;
         }
-        if (
-          products.some(
-            (p) => p.name.trim().toLowerCase() === product.name.trim().toLowerCase()
-          )
-        ) {
-          throw new Error(`Tên sản phẩm "${product.name}" đã tồn tại trong hệ thống.`);
+        if (barcodeExists) {
+          const err: any = new Error('Mã vạch đã tồn tại trong hệ thống. Vui lòng sử dụng mã vạch khác.');
+          err.status = 409;
+          err.code = 'PRODUCT_BARCODE_EXISTS';
+          throw err;
+        }
+        if (nameExists) {
+          const err: any = new Error('Tên sản phẩm đã tồn tại. Vui lòng sử dụng tên khác.');
+          err.status = 409;
+          err.code = 'PRODUCT_NAME_EXISTS';
+          throw err;
         }
         const newProd: Product = {
           ...product,

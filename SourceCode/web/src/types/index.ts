@@ -84,6 +84,7 @@ export interface PurchaseOrder {
   id: string;
   code: string; // VD: PHN000123
   order_date: string;
+  created_at?: string;
   creator_id: string;
   creator_name: string;
   status: 'saved' | 'completed'; // Đã lưu | Hoàn thành

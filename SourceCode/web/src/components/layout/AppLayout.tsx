@@ -84,10 +84,9 @@ export const AppLayout: React.FC = () => {
             to="/"
             end
             className={({ isActive }) =>
-              `flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors ${
-                isActive
-                  ? 'bg-white text-[var(--color-primary)] font-bold shadow-xs'
-                  : 'text-white/85 hover:bg-white/10 hover:text-white'
+              `flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors ${isActive
+                ? 'bg-white text-[var(--color-primary)] font-bold shadow-xs'
+                : 'text-white/85 hover:bg-white/10 hover:text-white'
               }`
             }
           >
@@ -103,10 +102,9 @@ export const AppLayout: React.FC = () => {
           <NavLink
             to="/pos"
             className={({ isActive }) =>
-              `flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors ${
-                isActive
-                  ? 'bg-white text-[var(--color-primary)] font-bold shadow-xs'
-                  : 'text-white/85 hover:bg-white/10 hover:text-white'
+              `flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors ${isActive
+                ? 'bg-white text-[var(--color-primary)] font-bold shadow-xs'
+                : 'text-white/85 hover:bg-white/10 hover:text-white'
               }`
             }
           >
@@ -122,10 +120,9 @@ export const AppLayout: React.FC = () => {
           <NavLink
             to="/products"
             className={({ isActive }) =>
-              `flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors ${
-                isActive
-                  ? 'bg-white text-[var(--color-primary)] font-bold shadow-xs'
-                  : 'text-white/85 hover:bg-white/10 hover:text-white'
+              `flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors ${isActive
+                ? 'bg-white text-[var(--color-primary)] font-bold shadow-xs'
+                : 'text-white/85 hover:bg-white/10 hover:text-white'
               }`
             }
           >
@@ -141,10 +138,9 @@ export const AppLayout: React.FC = () => {
           <NavLink
             to="/categories"
             className={({ isActive }) =>
-              `flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors ${
-                isActive
-                  ? 'bg-white text-[var(--color-primary)] font-bold shadow-xs'
-                  : 'text-white/85 hover:bg-white/10 hover:text-white'
+              `flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors ${isActive
+                ? 'bg-white text-[var(--color-primary)] font-bold shadow-xs'
+                : 'text-white/85 hover:bg-white/10 hover:text-white'
               }`
             }
           >
@@ -160,10 +156,9 @@ export const AppLayout: React.FC = () => {
           <NavLink
             to="/purchase-orders"
             className={({ isActive }) =>
-              `flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors ${
-                isActive
-                  ? 'bg-white text-[var(--color-primary)] font-bold shadow-xs'
-                  : 'text-white/85 hover:bg-white/10 hover:text-white'
+              `flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors ${isActive
+                ? 'bg-white text-[var(--color-primary)] font-bold shadow-xs'
+                : 'text-white/85 hover:bg-white/10 hover:text-white'
               }`
             }
           >
@@ -180,10 +175,9 @@ export const AppLayout: React.FC = () => {
             <NavLink
               to="/inventory"
               className={({ isActive }) =>
-                `flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors ${
-                  isActive
-                    ? 'bg-white text-[var(--color-primary)] font-bold shadow-xs'
-                    : 'text-white/85 hover:bg-white/10 hover:text-white'
+                `flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors ${isActive
+                  ? 'bg-white text-[var(--color-primary)] font-bold shadow-xs'
+                  : 'text-white/85 hover:bg-white/10 hover:text-white'
                 }`
               }
             >
@@ -200,10 +194,9 @@ export const AppLayout: React.FC = () => {
           <NavLink
             to="/invoices"
             className={({ isActive }) =>
-              `flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors ${
-                isActive
-                  ? 'bg-white text-[var(--color-primary)] font-bold shadow-xs'
-                  : 'text-white/85 hover:bg-white/10 hover:text-white'
+              `flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors ${isActive
+                ? 'bg-white text-[var(--color-primary)] font-bold shadow-xs'
+                : 'text-white/85 hover:bg-white/10 hover:text-white'
               }`
             }
           >
@@ -219,10 +212,9 @@ export const AppLayout: React.FC = () => {
           <NavLink
             to="/disposals"
             className={({ isActive }) =>
-              `flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors ${
-                isActive
-                  ? 'bg-white text-[var(--color-primary)] font-bold shadow-xs'
-                  : 'text-white/85 hover:bg-white/10 hover:text-white'
+              `flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors ${isActive
+                ? 'bg-white text-[var(--color-primary)] font-bold shadow-xs'
+                : 'text-white/85 hover:bg-white/10 hover:text-white'
               }`
             }
           >
@@ -238,10 +230,9 @@ export const AppLayout: React.FC = () => {
           <NavLink
             to="/returns"
             className={({ isActive }) =>
-              `flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors ${
-                isActive
-                  ? 'bg-white text-[var(--color-primary)] font-bold shadow-xs'
-                  : 'text-white/85 hover:bg-white/10 hover:text-white'
+              `flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors ${isActive
+                ? 'bg-white text-[var(--color-primary)] font-bold shadow-xs'
+                : 'text-white/85 hover:bg-white/10 hover:text-white'
               }`
             }
           >
@@ -278,11 +269,10 @@ export const AppLayout: React.FC = () => {
                     to="/reports?tab=revenue"
                     className={() => {
                       const isActive = isReportsPage && reportTab !== 'profit';
-                      return `flex items-center px-3.5 py-2 rounded-xl text-sm font-medium transition-colors ${
-                        isActive
+                      return `flex items-center px-3.5 py-2 rounded-xl text-sm font-medium transition-colors ${isActive
                           ? 'bg-white text-[var(--color-primary)] font-bold shadow-xs'
                           : 'text-white/85 hover:bg-white/10 hover:text-white'
-                      }`;
+                        }`;
                     }}
                   >
                     Doanh thu
@@ -291,11 +281,10 @@ export const AppLayout: React.FC = () => {
                     to="/reports?tab=profit"
                     className={() => {
                       const isActive = isReportsPage && reportTab === 'profit';
-                      return `flex items-center px-3.5 py-2 rounded-xl text-sm font-medium transition-colors ${
-                        isActive
+                      return `flex items-center px-3.5 py-2 rounded-xl text-sm font-medium transition-colors ${isActive
                           ? 'bg-white text-[var(--color-primary)] font-bold shadow-xs'
                           : 'text-white/85 hover:bg-white/10 hover:text-white'
-                      }`;
+                        }`;
                     }}
                   >
                     Lợi nhuận
@@ -339,6 +328,12 @@ export const AppLayout: React.FC = () => {
                 <span className="font-medium text-slate-500">Kho</span>
                 <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
                 <span className="font-semibold text-slate-900">Thống kê kho</span>
+              </>
+            ) : location.pathname === '/purchase-orders' ? (
+              <>
+                <span className="font-medium text-slate-500">Nhập hàng</span>
+                <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
+                <span className="font-semibold text-slate-900">Danh sách phiếu nhập hàng</span>
               </>
             ) : location.pathname === '/invoices' && new URLSearchParams(location.search).has('settle') ? (
               <>
@@ -414,10 +409,10 @@ export const AppLayout: React.FC = () => {
                   { to: '/returns', label: 'Đổi/trả hàng', icon: <PackageX className="w-5 h-5" /> },
                   ...(isOwner
                     ? [
-                        { to: '/reports?tab=revenue', label: 'Báo cáo doanh thu', icon: <TrendingUp className="w-5 h-5" /> },
-                        { to: '/reports?tab=profit', label: 'Báo cáo lợi nhuận', icon: <TrendingUp className="w-5 h-5" /> },
-                        { to: '/expenses', label: 'Chi phí phát sinh', icon: <DollarSign className="w-5 h-5" /> },
-                      ]
+                      { to: '/reports?tab=revenue', label: 'Báo cáo doanh thu', icon: <TrendingUp className="w-5 h-5" /> },
+                      { to: '/reports?tab=profit', label: 'Báo cáo lợi nhuận', icon: <TrendingUp className="w-5 h-5" /> },
+                      { to: '/expenses', label: 'Chi phí phát sinh', icon: <DollarSign className="w-5 h-5" /> },
+                    ]
                     : []),
                 ].map((item) => (
                   <NavLink
@@ -426,8 +421,7 @@ export const AppLayout: React.FC = () => {
                     end={item.to === '/'}
                     onClick={() => setIsMobileMenuOpen(false)}
                     className={({ isActive }) =>
-                      `flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium ${
-                        isActive ? 'bg-white text-[var(--color-primary)] font-bold' : 'text-white/80 hover:bg-white/10'
+                      `flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium ${isActive ? 'bg-white text-[var(--color-primary)] font-bold' : 'text-white/80 hover:bg-white/10'
                       }`
                     }
                   >
@@ -464,8 +458,7 @@ export const AppLayout: React.FC = () => {
         <NavLink
           to="/pos"
           className={({ isActive }) =>
-            `flex flex-col items-center justify-center flex-1 py-1 text-[11px] font-medium ${
-              isActive ? 'text-[var(--color-primary)] font-bold' : 'text-slate-500'
+            `flex flex-col items-center justify-center flex-1 py-1 text-[11px] font-medium ${isActive ? 'text-[var(--color-primary)] font-bold' : 'text-slate-500'
             }`
           }
         >
@@ -475,8 +468,7 @@ export const AppLayout: React.FC = () => {
         <NavLink
           to="/products"
           className={({ isActive }) =>
-            `flex flex-col items-center justify-center flex-1 py-1 text-[11px] font-medium ${
-              isActive ? 'text-[var(--color-primary)] font-bold' : 'text-slate-500'
+            `flex flex-col items-center justify-center flex-1 py-1 text-[11px] font-medium ${isActive ? 'text-[var(--color-primary)] font-bold' : 'text-slate-500'
             }`
           }
         >
@@ -486,8 +478,7 @@ export const AppLayout: React.FC = () => {
         <NavLink
           to="/invoices"
           className={({ isActive }) =>
-            `flex flex-col items-center justify-center flex-1 py-1 text-[11px] font-medium ${
-              isActive ? 'text-[var(--color-primary)] font-bold' : 'text-slate-500'
+            `flex flex-col items-center justify-center flex-1 py-1 text-[11px] font-medium ${isActive ? 'text-[var(--color-primary)] font-bold' : 'text-slate-500'
             }`
           }
         >

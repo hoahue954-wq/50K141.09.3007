@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '../api/client';
 import { Customer, Product } from '../types';
-import { formatVND, formatDateTime } from '../utils/format';
+import { formatVND, formatDateTime, formatDateTimeWithDot } from '../utils/format';
 import {
   Barcode,
   Search,
@@ -299,12 +299,12 @@ export const POSPage: React.FC = () => {
                         if (scanNotFound) setScanNotFound(null);
                       }}
                       placeholder="Tên sản phẩm"
-                      className="ui-input w-full pl-10 pr-4 py-2.5 text-sm focus:border-[#024E82]"
+                      className="ui-input w-full pl-10 pr-4 py-2.5 text-sm focus:border-[#0056B3]"
                     />
                   </div>
                   <button
                     type="submit"
-                    className="ui-button w-11 h-11 min-h-11 p-0 rounded-lg flex items-center justify-center shrink-0 bg-[#024E82] text-white hover:bg-blue-900"
+                    className="ui-button w-11 h-11 min-h-11 p-0 rounded-lg flex items-center justify-center shrink-0 bg-[#0056B3] text-white hover:bg-[#00458F]"
                     title="Nhận mã quét"
                   >
                     <Barcode className="w-5 h-5" />
@@ -326,8 +326,8 @@ export const POSPage: React.FC = () => {
                   onClick={() => setSelectedCatId('all')}
                   className={`px-4 py-2 rounded-lg text-xs font-bold transition-colors whitespace-nowrap ${
                     selectedCatId === 'all'
-                      ? 'bg-[#024E82] text-white'
-                      : 'bg-primary-soft text-[#024E82] hover:bg-[#024E82] hover:text-white'
+                      ? 'bg-[#0056B3] text-white'
+                      : 'bg-primary-soft text-[#0056B3] hover:bg-[#0056B3] hover:text-white'
                   }`}
                 >
                   Tất cả
@@ -338,8 +338,8 @@ export const POSPage: React.FC = () => {
                     onClick={() => setSelectedCatId(c.id)}
                     className={`px-4 py-2 rounded-lg text-xs font-bold transition-colors whitespace-nowrap ${
                       selectedCatId === c.id
-                        ? 'bg-[#024E82] text-white'
-                        : 'bg-primary-soft text-[#024E82] hover:bg-[#024E82] hover:text-white'
+                        ? 'bg-[#0056B3] text-white'
+                        : 'bg-primary-soft text-[#0056B3] hover:bg-[#0056B3] hover:text-white'
                     }`}
                   >
                     {c.name}
@@ -349,7 +349,7 @@ export const POSPage: React.FC = () => {
 
               {/* Section: Hàng bán thường xuyên (Figma UC 2) */}
               <div className="flex items-center justify-between pt-1">
-                <h3 className="text-sm font-bold text-[#024E82]">Hàng bán thường xuyên</h3>
+                <h3 className="text-sm font-bold text-[#0056B3]">Hàng bán thường xuyên</h3>
                 <span className="text-xs text-slate-400">{filteredProducts.length} mặt hàng</span>
               </div>
 
@@ -361,7 +361,7 @@ export const POSPage: React.FC = () => {
                     type="button"
                     onClick={() => addToCart(p, 1)}
                     disabled={p.stock_quantity <= 0}
-                    className="w-full min-h-[148px] text-left bg-white p-4 rounded-xl border border-slate-200/80 hover:border-[#024E82] disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer transition-colors flex flex-col justify-between shadow-2xs"
+                    className="w-full min-h-[148px] text-left bg-white p-4 rounded-xl border border-slate-200/80 hover:border-[#0056B3] disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer transition-colors flex flex-col justify-between shadow-2xs"
                   >
                     <div>
                       <div className="flex justify-between text-[11px] text-slate-400 font-mono mb-1">
@@ -373,7 +373,7 @@ export const POSPage: React.FC = () => {
                       </p>
                     </div>
                     <div className="mt-3">
-                      <span className="text-base font-black text-[#024E82]">
+                      <span className="text-base font-black text-[#0056B3]">
                         {formatVND(p.selling_price)}
                       </span>
                     </div>
@@ -385,7 +385,7 @@ export const POSPage: React.FC = () => {
             {/* CỘT PHẢI: GIỎ HÀNG CHUẨN FIGMA UC 2 */}
             <div className="xl:col-span-7 bg-white rounded-xl border border-slate-200 overflow-hidden flex flex-col">
               <div className="p-5 border-b border-slate-100">
-                <h2 className="text-lg font-bold text-[#024E82]">Giỏ hàng</h2>
+                <h2 className="text-lg font-bold text-[#0056B3]">Giỏ hàng</h2>
               </div>
 
               {/* Bảng dòng hàng trong giỏ */}
@@ -462,7 +462,7 @@ export const POSPage: React.FC = () => {
               {/* Tổng tiền chuẩn Figma */}
               <div className="p-4 bg-[#ECF3F9] m-4 rounded-xl flex items-center justify-between">
                 <span className="text-sm font-bold text-slate-800">Tổng tiền</span>
-                <span className="text-2xl font-black text-[#024E82]">{formatVND(totalAmount)}</span>
+                <span className="text-2xl font-black text-[#0056B3]">{formatVND(totalAmount)}</span>
               </div>
 
               {/* 2 Nút Hủy đơn & Hoàn thành đơn chuẩn Figma */}
@@ -499,14 +499,14 @@ export const POSPage: React.FC = () => {
         <div className="space-y-6">
           <div className="flex items-center justify-between">
             <div>
-              <h1 className="text-2xl font-bold text-[#024E82] tracking-tight">Thanh toán đơn hàng</h1>
+              <h1 className="text-2xl font-bold text-[#0056B3] tracking-tight">Thanh toán đơn hàng</h1>
             </div>
           </div>
 
           <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 xl:gap-6 items-start">
             {/* CỘT TRÁI (5 CỘT): TÓM TẮT GIỎ HÀNG FIGMA */}
             <div className="xl:col-span-5 bg-white p-5 rounded-xl border border-slate-200 space-y-4">
-              <h2 className="text-base font-bold text-[#024E82]">Giỏ hàng</h2>
+              <h2 className="text-base font-bold text-[#0056B3]">Giỏ hàng</h2>
 
               <div className="space-y-3 divide-y divide-slate-100 max-h-80 overflow-y-auto">
                 {cart.map((item) => (
@@ -532,7 +532,7 @@ export const POSPage: React.FC = () => {
               {/* Ô Tổng tiền chuẩn Figma */}
               <div className="p-4 bg-[#ECF3F9] rounded-xl flex items-center justify-between">
                 <span className="text-sm font-bold text-slate-800">Tổng tiền</span>
-                <span className="text-2xl font-black text-[#024E82]">{formatVND(totalAmount)}</span>
+                <span className="text-2xl font-black text-[#0056B3]">{formatVND(totalAmount)}</span>
               </div>
             </div>
 
@@ -547,7 +547,7 @@ export const POSPage: React.FC = () => {
                   onClick={() => setPaymentMethod('cash')}
                   className={`p-4 rounded-xl border flex flex-col items-center justify-center gap-1.5 transition-all ${
                     paymentMethod === 'cash'
-                      ? 'border-[#024E82] bg-primary-soft text-[#024E82] font-bold ring-2 ring-[#024E82]/20'
+                      ? 'border-[#0056B3] bg-primary-soft text-[#0056B3] font-bold ring-2 ring-[#0056B3]/20'
                       : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
                   }`}
                 >
@@ -560,7 +560,7 @@ export const POSPage: React.FC = () => {
                   onClick={() => setPaymentMethod('transfer')}
                   className={`p-4 rounded-xl border flex flex-col items-center justify-center gap-1.5 transition-all ${
                     paymentMethod === 'transfer'
-                      ? 'border-[#024E82] bg-primary-soft text-[#024E82] font-bold ring-2 ring-[#024E82]/20'
+                      ? 'border-[#0056B3] bg-primary-soft text-[#0056B3] font-bold ring-2 ring-[#0056B3]/20'
                       : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
                   }`}
                 >
@@ -573,7 +573,7 @@ export const POSPage: React.FC = () => {
                   onClick={() => setPaymentMethod('debt')}
                   className={`p-4 rounded-xl border flex flex-col items-center justify-center gap-1.5 transition-all ${
                     paymentMethod === 'debt'
-                      ? 'border-[#024E82] bg-primary-soft text-[#024E82] font-bold ring-2 ring-[#024E82]/20'
+                      ? 'border-[#0056B3] bg-primary-soft text-[#0056B3] font-bold ring-2 ring-[#0056B3]/20'
                       : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
                   }`}
                 >
@@ -598,7 +598,7 @@ export const POSPage: React.FC = () => {
                           setCashGivenStr(raw);
                         }}
                         placeholder={formatNumberWithDots(totalAmount)}
-                        className="w-full text-2xl font-black text-slate-900 px-4 py-3 rounded-xl border border-slate-300 focus:outline-none focus:border-[#024E82]"
+                        className="w-full text-2xl font-black text-slate-900 px-4 py-3 rounded-xl border border-slate-300 focus:outline-none focus:border-[#0056B3]"
                       />
                       <span className="absolute right-4 top-4 font-bold text-slate-400">đ</span>
                     </div>
@@ -633,7 +633,7 @@ export const POSPage: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => setCashGivenStr(totalAmount.toString())}
-                      className="py-3 bg-[#024E82] text-white rounded-xl font-bold text-sm hover:bg-blue-900"
+                      className="py-3 bg-[#0056B3] text-white rounded-xl font-bold text-sm hover:bg-[#00458F]"
                     >
                       Xác nhận
                     </button>
@@ -697,7 +697,7 @@ export const POSPage: React.FC = () => {
                     </div>
                     <div className="flex justify-between">
                       <span className="text-slate-500">Nội dung:</span>
-                      <span className="font-mono font-bold text-[#024E82]">
+                      <span className="font-mono font-bold text-[#0056B3]">
                         BH{Date.now().toString().slice(-6)}
                       </span>
                     </div>
@@ -731,7 +731,7 @@ export const POSPage: React.FC = () => {
                         value={customerSearch}
                         onChange={(e) => setCustomerSearch(e.target.value)}
                         placeholder="Tên hoặc số điện thoại"
-                        className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-[#024E82] bg-white"
+                        className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-[#0056B3] bg-white"
                       />
                     </div>
                   </div>
@@ -792,9 +792,9 @@ export const POSPage: React.FC = () => {
 
                   {/* Khung thông tin khách quen chuẩn ảnh 62 */}
                   {selectedCustomer && (
-                    <div className="p-4 rounded-xl border border-[#024E82] bg-[#ECF3F9] flex items-center justify-between">
+                    <div className="p-4 rounded-xl border border-[#0056B3] bg-[#ECF3F9] flex items-center justify-between">
                       <div className="flex items-center gap-3">
-                        <div className="w-10 h-10 rounded-full bg-white text-[#024E82] font-bold flex items-center justify-center text-sm shrink-0 border border-slate-200">
+                        <div className="w-10 h-10 rounded-full bg-white text-[#0056B3] font-bold flex items-center justify-center text-sm shrink-0 border border-slate-200">
                           {selectedCustomer.name.substring(0, 2).toUpperCase()}
                         </div>
                         <div>
@@ -822,7 +822,7 @@ export const POSPage: React.FC = () => {
                   {/* Khung Ghi nợ mới chuẩn ảnh 62 */}
                   <div className="p-4 bg-[#ECF3F9] rounded-xl flex items-center justify-between">
                     <span className="text-sm font-bold text-slate-800">Ghi nợ mới</span>
-                    <span className="text-2xl font-black text-[#024E82]">{formatVND(totalAmount)}</span>
+                    <span className="text-2xl font-black text-[#0056B3]">{formatVND(totalAmount)}</span>
                   </div>
 
                   {/* Nút Lưu đơn nợ & in hóa đơn chuẩn ảnh 62 */}
@@ -830,7 +830,7 @@ export const POSPage: React.FC = () => {
                     type="button"
                     onClick={() => checkoutMutation.mutate()}
                     disabled={!selectedCustomerId || checkoutMutation.isPending}
-                    className="w-full py-4 bg-[#024E82] hover:bg-blue-900 text-white font-bold rounded-xl text-base flex items-center justify-center gap-2 shadow-xs disabled:opacity-50 transition-colors"
+                    className="w-full py-4 bg-[#0056B3] hover:bg-[#00458F] text-white font-bold rounded-xl text-base flex items-center justify-center gap-2 shadow-xs disabled:opacity-50 transition-colors"
                   >
                     <NotebookPen className="w-5 h-5" />
                     <span>
@@ -849,17 +849,8 @@ export const POSPage: React.FC = () => {
       {/* ============================================================== */}
       {step === 'success' && completedInvoice && (
         <div className="space-y-6">
-          <div className="flex items-center justify-between">
-            <div>
-              <h1 className="text-2xl font-bold text-[#024E82] tracking-tight">Hoàn tất đơn hàng</h1>
-            </div>
-            <button
-              onClick={handleResetOrder}
-              className="px-4 py-2 bg-[#024E82] text-white text-xs font-bold rounded-xl hover:bg-blue-900 flex items-center gap-1.5 transition-colors"
-            >
-              <Plus className="w-4 h-4" />
-              <span>Tạo đơn hàng tiếp theo</span>
-            </button>
+          <div>
+            <h1 className="text-2xl font-bold text-[#0056B3] tracking-tight">Hoàn tất đơn hàng</h1>
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
@@ -893,10 +884,10 @@ export const POSPage: React.FC = () => {
             {/* CỘT PHẢI (8 CỘT): PHIẾU HÓA ĐƠN BÁN HÀNG FIGMA UC 3 */}
             <div className="lg:col-span-8 bg-white p-8 rounded-2xl border border-slate-200/80 shadow-2xs space-y-6">
               <div className="text-center pb-4 border-b border-slate-100 space-y-1">
-                <div className="w-10 h-10 rounded-xl bg-sky-50 text-[#024E82] mx-auto flex items-center justify-center mb-2">
+                <div className="w-10 h-10 rounded-xl bg-sky-50 text-[#0056B3] mx-auto flex items-center justify-center mb-2">
                   <Store className="w-5 h-5" />
                 </div>
-                <h3 className="font-bold text-lg text-[#024E82] uppercase tracking-wide">
+                <h3 className="font-bold text-lg text-[#0056B3] uppercase tracking-wide">
                   TẠP HÓA HẰNG
                 </h3>
                 <p className="text-xs text-slate-500">
@@ -908,20 +899,26 @@ export const POSPage: React.FC = () => {
                 <p className="font-mono text-xs font-bold text-slate-700">{completedInvoice.code}</p>
               </div>
 
-              <div className="flex justify-between text-xs text-slate-600 py-1">
-                <span>Thời gian: <span className="font-medium text-slate-800">{formatDateTime(completedInvoice.created_at).replace(' ', ' · ')}</span></span>
-                <span>Khách hàng: <span className="font-medium text-slate-800">{completedInvoice.customer_name || 'Khách lẻ'}</span></span>
+              <div className="space-y-1.5 text-xs py-1">
+                <div className="flex justify-between items-center">
+                  <span className="text-[#64748B]">Thời gian</span>
+                  <span className="font-bold text-slate-900">{formatDateTimeWithDot(completedInvoice.created_at)}</span>
+                </div>
+                <div className="flex justify-between items-center">
+                  <span className="text-[#64748B]">Khách hàng</span>
+                  <span className="font-bold text-slate-900">{completedInvoice.customer_name || 'Khách lẻ'}</span>
+                </div>
               </div>
 
               {/* Bảng dòng hàng hóa đơn */}
               <table className="w-full text-xs text-left">
-                <thead className="bg-[#F8FAFC] text-slate-500 font-semibold border-y border-slate-100">
+                <thead className="bg-[#F8FAFC] text-[#94A3B8] font-normal border-y border-slate-100">
                   <tr>
-                    <th className="py-2.5 px-3">Mã SP / Tên sản phẩm</th>
-                    <th className="py-2.5 px-2 text-center">ĐVT</th>
-                    <th className="py-2.5 px-2 text-center">SL</th>
-                    <th className="py-2.5 px-2 text-right">Đơn giá</th>
-                    <th className="py-2.5 px-3 text-right">Thành tiền</th>
+                    <th className="py-2.5 px-3 font-normal text-[#94A3B8]">Mã SP / Tên sản phẩm</th>
+                    <th className="py-2.5 px-2 text-center font-normal text-[#94A3B8]">ĐVT</th>
+                    <th className="py-2.5 px-2 text-center font-normal text-[#94A3B8]">SL</th>
+                    <th className="py-2.5 px-2 text-right font-normal text-[#94A3B8]">Đơn giá</th>
+                    <th className="py-2.5 px-3 text-right font-normal text-[#94A3B8]">Thành tiền</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
@@ -947,7 +944,7 @@ export const POSPage: React.FC = () => {
               {/* Ô Tổng tiền chuẩn Figma */}
               <div className="p-4 bg-[#ECF3F9] rounded-xl flex items-center justify-between">
                 <span className="text-sm font-bold text-slate-800">Tổng tiền</span>
-                <span className="text-2xl font-black text-[#024E82]">
+                <span className="text-2xl font-black text-[#0056B3]">
                   {formatVND(completedInvoice.total_amount)}
                 </span>
               </div>

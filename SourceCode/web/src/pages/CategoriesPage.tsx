@@ -329,12 +329,26 @@ export const CategoriesPage: React.FC = () => {
   return (
     <div className="p-4 md:p-8 max-w-7xl mx-auto space-y-6">
       {/* Header */}
+      <div>
+        <h1 className="text-2xl font-bold text-[var(--color-primary)] tracking-tight">
+          Danh mục sản phẩm
+        </h1>
+      </div>
+
+      {/* Thẻ Tổng danh mục bên trái, nút Tạo danh mục bên phải cùng hàng (flex, justify-between, items-center) */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold text-[var(--color-primary)] tracking-tight">
-            Danh mục sản phẩm
-          </h1>
+        <div className="w-full sm:w-64 bg-white p-4 rounded-xl border border-slate-200 flex items-center gap-3">
+          <div className="w-11 h-11 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
+            <Copy className="w-5 h-5" />
+          </div>
+          <div>
+            <p className="text-xs text-slate-500 font-semibold">Tổng danh mục</p>
+            <p className="text-xl font-black text-slate-900 mt-0.5">
+              {categories.length} <span className="text-sm font-semibold text-slate-500">danh mục</span>
+            </p>
+          </div>
         </div>
+
         {isOwner && (
           <button
             onClick={openCreateModal}
@@ -344,19 +358,6 @@ export const CategoriesPage: React.FC = () => {
             Tạo danh mục
           </button>
         )}
-      </div>
-
-      {/* Thẻ Tổng danh mục (Mục 1 - image2: icon 2 hình chữ nhật lồng nhau) */}
-      <div className="w-full sm:w-64 bg-white p-4 rounded-xl border border-slate-200 flex items-center gap-3">
-        <div className="w-11 h-11 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
-          <Copy className="w-5 h-5" />
-        </div>
-        <div>
-          <p className="text-xs text-slate-500 font-semibold">Tổng danh mục</p>
-          <p className="text-xl font-black text-slate-900 mt-0.5">
-            {categories.length} <span className="text-sm font-semibold text-slate-500">danh mục</span>
-          </p>
-        </div>
       </div>
 
       {/* Thanh tìm kiếm (Mục 2 - image4: tỉ lệ cân đối, nút tìm kiếm bên cạnh) */}
