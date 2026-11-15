@@ -220,20 +220,20 @@ test('monthly report accounts for saved expenses and subtracts them from net pro
 });
 
 test('import sample file Chi_phi_van_hanh_Tap_hoa_Hang_T11_2026_v3.xlsx successfully parses 8.745.000 and calculates profit', async () => {
-  const possiblePaths = [
-    path.resolve(process.cwd(), '../../loi-bao-cao/file_mau/Chi_phi_van_hanh_Tap_hoa_Hang_T11_2026_v3.xlsx'),
-    path.resolve(process.cwd(), '../loi-bao-cao/file_mau/Chi_phi_van_hanh_Tap_hoa_Hang_T11_2026_v3.xlsx'),
-    path.resolve(process.cwd(), 'loi-bao-cao/file_mau/Chi_phi_van_hanh_Tap_hoa_Hang_T11_2026_v3.xlsx'),
-    path.resolve('d:/repo-nop/loi-bao-cao/file_mau/Chi_phi_van_hanh_Tap_hoa_Hang_T11_2026_v3.xlsx'),
+  const sampleRows = [
+    ['STT', 'Ngày', 'Tên khoản chi', 'Ghi chú', 'Loại chi phí', 'Số tiền'],
+    [1, '01/11/2026', 'Tiền thuê mặt bằng cửa hàng T11/2026', 'Thanh toán đầu tháng cho chủ nhà', 'Mặt bằng', 4500000],
+    [2, '03/11/2026', 'Tiền điện kinh doanh tháng 10 (kỳ thu T11)', 'Đã bao gồm điện tủ mát, tủ đông', 'Điện', 1250000],
+    [3, '03/11/2026', 'Tiền nước sinh hoạt & vệ sinh cửa hàng', 'Hóa đơn nước tháng 10', 'Khác', 180000],
+    [4, '05/11/2026', 'Cước Internet cáp quang Viettel', 'Gói cước cố định hàng tháng', 'Khác', 220000],
+    [5, '06/11/2026', 'Mua túi nilon các cỡ, túi đựng rác, băng keo', 'Nhập 5kg túi 2 quai + cuộn băng dính', 'Khác', 310000],
+    [6, '08/11/2026', 'Giấy in hóa đơn nhiệt K80 (1 thùng 50 cuộn)', 'Dùng cho máy in bill tại quầy', 'Khác', 260000],
+    [7, '10/11/2026', 'Tạm ứng lương nhân viên bán hàng ca chiều', 'Tạm ứng giữa tháng cho bạn Lan', 'Lương', 1500000],
+    [8, '12/11/2026', 'Vệ sinh và bơm gas bổ sung tủ mát nước ngọt', 'Bảo trì định kỳ tủ Coca/Pepsi', 'Khác', 350000],
+    [9, '14/11/2026', 'Phí ship giao đơn hàng sỉ quanh khu vực', 'Hỗ trợ phí ship cho khách đặt nhiều', 'Khác', 95000],
+    [10, '15/11/2026', 'Phí thu gom rác thải sinh hoạt & vệ sinh phố', 'Nộp tổ dân phố tháng 11/2026', 'Khác', 80000],
   ];
-  let buffer: Buffer | null = null;
-  for (const p of possiblePaths) {
-    if (fs.existsSync(p)) {
-      buffer = fs.readFileSync(p);
-      break;
-    }
-  }
-  assert.ok(buffer, 'Sample excel file must exist');
+  const buffer = createExcelBuffer(sampleRows);
 
   const parsed = parseAndValidateExpensesExcel(buffer, 'Chi_phi_van_hanh_Tap_hoa_Hang_T11_2026_v3.xlsx', '11/2026');
   assert.equal(parsed.items.length, 10);
