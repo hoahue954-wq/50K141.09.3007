@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { prisma } from '../config/prisma.js';
 
 export function activeSalesWhere(from: Date, to: Date) {
@@ -121,7 +122,7 @@ export const reportRepository = {
           userId: createdById,
           action: 'Nhập chi phí từ Excel',
           target: 'Chi phí',
-          targetId: 'expenses',
+          targetId: randomUUID(),
           details: `Nhập thành công ${expenses.length} dòng chi phí`,
         },
       });

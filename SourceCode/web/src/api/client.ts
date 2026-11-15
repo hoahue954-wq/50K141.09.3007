@@ -1753,6 +1753,7 @@ export const api = {
       debtAmount: number;
       grossProfit: number;
       invoices: Invoice[];
+      hourlyRevenue?: { time: string; revenue: number }[];
     }> {
       if (IS_MOCK) {
         await mockDelay();
@@ -1807,6 +1808,7 @@ export const api = {
       year: number;
       month: number;
       totalRevenue: number;
+      totalCostOfGoodsSold?: number;
       totalExpenses: number;
       netProfit: number;
       soldProducts: { barcode: string; name: string; quantity: number; totalAmount: number }[];
@@ -1859,6 +1861,7 @@ export const api = {
           year,
           month,
           totalRevenue,
+          totalCostOfGoodsSold: totalCost,
           totalExpenses,
           netProfit,
           soldProducts: Object.values(prodMap).sort((a, b) => b.quantity - a.quantity),
