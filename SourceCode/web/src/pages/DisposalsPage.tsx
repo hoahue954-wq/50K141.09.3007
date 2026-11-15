@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '../api/client';
 import { DisposalSlip, Product } from '../types';
-import { formatVND, formatDateTime, formatDate, formatDateTimeWithDot } from '../utils/format';
+import { formatVND, formatDateTime, formatDate, formatDateTimeWithDot, formatTime } from '../utils/format';
 import {
   Search,
   Plus,
@@ -931,7 +931,8 @@ export const DisposalsPage: React.FC = () => {
                           </button>
                         </td>
                         <td className="py-3.5 px-4 text-slate-600 text-xs">
-                          {formatDateTimeWithDot(s.slip_date)}
+                          <div className="font-medium text-slate-800">{formatDate(s.slip_date)}</div>
+                          <div className="text-slate-400">{formatTime(s.slip_date)}</div>
                         </td>
                         <td className="py-3.5 px-4 text-slate-700">{s.creator_name}</td>
                         <td className="py-3.5 px-4 text-slate-600 max-w-xs truncate">
@@ -955,29 +956,27 @@ export const DisposalsPage: React.FC = () => {
                         </td>
                         <td className="py-3.5 px-4 text-center">
                           <div className="flex items-center justify-center gap-2.5 text-xs">
-                            {isPending && (isOwner || s.creator_id === user?.id) && (
+                            {isOwner && isPending && (
                               <>
                                 <button
                                   onClick={() => handleOpenEdit(s)}
-                                  className="inline-flex items-center gap-1 text-slate-600 hover:text-[var(--color-primary)] hover:underline"
+                                  className="inline-flex items-center gap-1 text-slate-600 hover:text-[var(--color-primary)] hover:underline cursor-pointer"
                                 >
                                   <Edit2 className="w-3.5 h-3.5" /> Sửa
                                 </button>
                                 <button
                                   onClick={() => setDeleteSlipId(s.id)}
-                                  className="inline-flex items-center gap-1 text-danger hover:underline"
+                                  className="inline-flex items-center gap-1 text-danger hover:underline cursor-pointer"
                                 >
                                   <Trash2 className="w-3.5 h-3.5" /> Xóa
                                 </button>
+                                <button
+                                  onClick={() => navigate(`/huy-hang/${s.id}/duyet`)}
+                                  className="inline-flex items-center gap-1 text-[var(--color-success)] hover:underline font-semibold cursor-pointer"
+                                >
+                                  <Check className="w-3.5 h-3.5" /> Duyệt
+                                </button>
                               </>
-                            )}
-                            {isOwner && isPending && (
-                              <button
-                                onClick={() => navigate(`/huy-hang/${s.id}/duyet`)}
-                                className="inline-flex items-center gap-1 text-[var(--color-success)] hover:underline font-semibold"
-                              >
-                                <Check className="w-3.5 h-3.5" /> Duyệt
-                              </button>
                             )}
                           </div>
                         </td>
