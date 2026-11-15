@@ -68,6 +68,22 @@ export function formatDate(dateInput?: string | number | Date | null): string {
 }
 
 /**
+ * Định dạng giờ phút theo múi giờ Asia/Ho_Chi_Minh: HH:mm
+ */
+export function formatTime(dateInput?: string | number | Date | null): string {
+  if (!dateInput) return '';
+  const date = new Date(dateInput);
+  if (isNaN(date.getTime())) return '';
+
+  return new Intl.DateTimeFormat('vi-VN', {
+    timeZone: 'Asia/Ho_Chi_Minh',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).format(date);
+}
+
+/**
  * Lấy chuỗi ngày hiện tại dạng YYYYMMDD theo múi giờ Asia/Ho_Chi_Minh
  */
 export function getTodayDateString(): string {

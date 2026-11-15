@@ -499,7 +499,7 @@ test('STAFF can view details of their own slip, but cannot view another user\'s 
   assert.equal(ownerViewOther.id, 'slip-1');
 });
 
-test('STAFF can update and delete their own pending slip, but gets 403 on another user\'s slip', async () => {
+test('STAFF bị 403 khi sửa/xóa phiếu', async () => {
   const dummySlip = (creatorId: string) => ({
     id: 'slip-1',
     code: 'PHH000001',
@@ -513,24 +513,9 @@ test('STAFF can update and delete their own pending slip, but gets 403 on anothe
     items: [],
   } as unknown as DisposalRecord);
 
-  evidenceStorage.upload = async () => 'disposals/test/updated.png';
-  evidenceStorage.createSignedUrl = async () => 'https://storage.example/signed-image';
-  disposalRepository.findProducts = async () => [product];
-  let updatedReason = '';
-  disposalRepository.update = async (_id, _userId, input) => {
-    updatedReason = input.reason;
-    return {
-      ...dummySlip(staff.id),
-      reason: input.reason,
-    } as unknown as DisposalRecord;
-  };
-  let deletedSlipId = '';
-  disposalRepository.softDelete = async (id, _userId) => {
-    deletedSlipId = id;
-  };
+  disposalRepository.findById = async () => dummySlip(staff.id);
 
-  // Staff updating another user's slip -> 403
-  disposalRepository.findById = async () => dummySlip('other-user-id');
+  // Staff updating a slip -> 403
   await assert.rejects(
     () => disposalService.update('slip-1', {
       reason: 'Sửa lý do',
@@ -540,26 +525,38 @@ test('STAFF can update and delete their own pending slip, but gets 403 on anothe
     (err: any) => err instanceof AppError && err.statusCode === 403 && err.code === 'FORBIDDEN',
   );
 
-  // Staff updating their own pending slip -> OK
-  disposalRepository.findById = async () => dummySlip(staff.id);
-  const updated = await disposalService.update('slip-1', {
-    reason: 'Sửa lý do hợp lệ',
-    proof_image_url: 'data:image/png;base64,AA==',
-    items: [{ barcode: product.barcode, quantity: 1 }],
-  }, staff);
-  assert.equal(updatedReason, 'Sửa lý do hợp lệ');
-  assert.equal(updated.reason, 'Sửa lý do hợp lệ');
-
-  // Staff deleting another user's slip -> 403
-  disposalRepository.findById = async () => dummySlip('other-user-id');
+  // Staff deleting a slip -> 403
   await assert.rejects(
     () => disposalService.delete('slip-1', staff),
     (err: any) => err instanceof AppError && err.statusCode === 403 && err.code === 'FORBIDDEN',
   );
 
-  // Staff deleting their own pending slip -> OK
-  disposalRepository.findById = async () => dummySlip(staff.id);
-  await disposalService.delete('slip-1', staff);
+  // Owner updating and deleting slip -> succeeds
+  evidenceStorage.upload = async () => 'disposals/test/updated.png';
+  evidenceStorage.createSignedUrl = async () => 'https://storage.example/signed-image';
+  disposalRepository.findProducts = async () => [product];
+  let updatedReason = '';
+  disposalRepository.update = async (_id, _userId, input) => {
+    updatedReason = input.reason;
+    return {
+      ...dummySlip(owner.id),
+      reason: input.reason,
+    } as unknown as DisposalRecord;
+  };
+  let deletedSlipId = '';
+  disposalRepository.softDelete = async (id, _userId) => {
+    deletedSlipId = id;
+  };
+
+  const updated = await disposalService.update('slip-1', {
+    reason: 'Chủ sửa lý do hợp lệ',
+    proof_image_url: 'data:image/png;base64,AA==',
+    items: [{ barcode: product.barcode, quantity: 1 }],
+  }, owner);
+  assert.equal(updatedReason, 'Chủ sửa lý do hợp lệ');
+  assert.equal(updated.reason, 'Chủ sửa lý do hợp lệ');
+
+  await disposalService.delete('slip-1', owner);
   assert.equal(deletedSlipId, 'slip-1');
 });
 

@@ -21,7 +21,7 @@ for (const path of ['/disposals', '/disposal-slips']) {
   disposalRouter.get(`${path}/:id`, getDisposal);
   disposalRouter.post(`${path}/:id/approve`, requireRole(RoleCode.OWNER), approveDisposal);
   disposalRouter.post(`${path}/:id/reject`, requireRole(RoleCode.OWNER), rejectDisposal);
-  disposalRouter.patch(`${path}/:id`, requireRole(RoleCode.OWNER, RoleCode.STAFF), updateDisposal);
-  disposalRouter.put(`${path}/:id`, requireRole(RoleCode.OWNER, RoleCode.STAFF), updateDisposal);
-  disposalRouter.delete(`${path}/:id`, requireRole(RoleCode.OWNER, RoleCode.STAFF), deleteDisposal);
+  disposalRouter.patch(`${path}/:id`, requireRole(RoleCode.OWNER), updateDisposal);
+  disposalRouter.put(`${path}/:id`, requireRole(RoleCode.OWNER), updateDisposal);
+  disposalRouter.delete(`${path}/:id`, requireRole(RoleCode.OWNER), deleteDisposal);
 }

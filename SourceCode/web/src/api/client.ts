@@ -1310,8 +1310,8 @@ export const api = {
         const slips = getStorage<DisposalSlip[]>('disposal_slips', INITIAL_DISPOSAL_SLIPS);
         const slipIndex = slips.findIndex((s) => s.id === id);
         if (slipIndex === -1) throw new Error('Không tìm thấy phiếu hủy.');
-        if (currentUser?.role === 'staff' && slips[slipIndex].creator_id !== currentUser.id) {
-          throw new Error('Bạn không có quyền thực hiện thao tác này.');
+        if (currentUser?.role !== 'owner') {
+          throw new Error('Chỉ Chủ cửa hàng mới có quyền chỉnh sửa phiếu hủy.');
         }
         if (slips[slipIndex].status === 'approved') {
           throw new Error('Không thể chỉnh sửa phiếu hủy đã duyệt.');
@@ -1357,8 +1357,8 @@ export const api = {
         const slips = getStorage<DisposalSlip[]>('disposal_slips', INITIAL_DISPOSAL_SLIPS);
         const slip = slips.find((s) => s.id === id);
         if (!slip) throw new Error('Không tìm thấy phiếu hủy.');
-        if (currentUser?.role === 'staff' && slip.creator_id !== currentUser.id) {
-          throw new Error('Bạn không có quyền thực hiện thao tác này.');
+        if (currentUser?.role !== 'owner') {
+          throw new Error('Chỉ Chủ cửa hàng mới có quyền xóa phiếu hủy.');
         }
         if (slip.status === 'approved') {
           throw new Error('Không thể xóa phiếu hủy đã duyệt.');

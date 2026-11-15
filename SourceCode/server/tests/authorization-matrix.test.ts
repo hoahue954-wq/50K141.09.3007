@@ -62,8 +62,13 @@ const ownerOnlyEndpoints = [
   'GET /inventory/transactions',
   'POST /disposals/:id/approve',
   'POST /disposals/:id/reject',
+  'PATCH /disposals/:id',
+  'DELETE /disposals/:id',
   'POST /disposal-slips/:id/approve',
   'POST /disposal-slips/:id/reject',
+  'PATCH /disposal-slips/:id',
+  'PUT /disposal-slips/:id',
+  'DELETE /disposal-slips/:id',
   'POST /returns/:id/approve',
   'POST /returns/:id/reject',
   'PATCH /returns/:id',
@@ -83,11 +88,6 @@ const ownerOnlyEndpoints = [
 const ownerAndStaffEndpoints = [
   'POST /disposals',
   'POST /disposal-slips',
-  'PATCH /disposals/:id',
-  'DELETE /disposals/:id',
-  'PATCH /disposal-slips/:id',
-  'PUT /disposal-slips/:id',
-  'DELETE /disposal-slips/:id',
 ];
 
 function routerHasAuthenticate(router: Router): boolean {
