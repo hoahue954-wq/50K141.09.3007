@@ -14,6 +14,7 @@ export interface PurchaseOrderDto {
   id: string;
   code: string;
   order_date: string;
+  created_at?: string;
   creator_id: string;
   creator_name: string;
   status: 'saved' | 'completed';
@@ -35,6 +36,7 @@ function purchaseOrderDto(order: PurchaseOrderRecord, includeCostPrice: boolean)
     id: order.id,
     code: order.code,
     order_date: order.orderDate.toISOString(),
+    created_at: (order as any).createdAt ? (order as any).createdAt.toISOString() : order.orderDate.toISOString(),
     creator_id: order.createdBy.id,
     creator_name: order.createdBy.fullName,
     status: order.status.toLowerCase() as 'saved' | 'completed',

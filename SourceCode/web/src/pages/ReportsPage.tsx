@@ -553,7 +553,7 @@ export const ReportsPage: React.FC = () => {
                           {currentRevenueData.map((entry, index) => (
                             <Cell
                               key={`cell-${index}`}
-                              fill={entry.isPeak ? '#024E82' : '#60A5FA'}
+                              fill={entry.isPeak ? '#0056B3' : '#60A5FA'}
                             />
                           ))}
                         </Bar>
@@ -869,7 +869,7 @@ export const ReportsPage: React.FC = () => {
                               {dailyProfitData.map((entry, index) => (
                                 <Cell
                                   key={`profit-cell-${index}`}
-                                  fill={entry.isPeak ? '#024E82' : '#60A5FA'}
+                                  fill={entry.isPeak ? '#0056B3' : '#60A5FA'}
                                 />
                               ))}
                             </Bar>

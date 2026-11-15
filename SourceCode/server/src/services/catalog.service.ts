@@ -130,11 +130,32 @@ export const catalogService = {
   },
 
   async createProduct(input: ProductCreateInput, includeCostPrice: boolean): Promise<ProductDto> {
-    if (await productRepository.findByBarcode(input.barcode, true)) {
-      throw new AppError(409, `Mã vạch ${input.barcode} đã tồn tại trong hệ thống.`, 'PRODUCT_BARCODE_EXISTS');
+    const barcodeExists = Boolean(await productRepository.findByBarcode(input.barcode, true));
+    const nameExists = Boolean(await productRepository.findByName(input.name));
+
+    if (barcodeExists && nameExists) {
+      throw new AppError(
+        409,
+        'Tên sản phẩm đã tồn tại. Mã vạch đã tồn tại trong hệ thống. Vui lòng sử dụng tên và mã vạch khác.',
+        'PRODUCT_DUPLICATE_BOTH',
+        { duplicate_fields: ['name', 'barcode'] },
+      );
     }
-    if (await productRepository.findByName(input.name)) {
-      throw new AppError(409, `Tên sản phẩm "${input.name}" đã tồn tại trong hệ thống.`, 'PRODUCT_NAME_EXISTS');
+    if (barcodeExists) {
+      throw new AppError(
+        409,
+        'Mã vạch đã tồn tại trong hệ thống. Vui lòng sử dụng mã vạch khác.',
+        'PRODUCT_BARCODE_EXISTS',
+        { duplicate_fields: ['barcode'] },
+      );
+    }
+    if (nameExists) {
+      throw new AppError(
+        409,
+        'Tên sản phẩm đã tồn tại. Vui lòng sử dụng tên khác.',
+        'PRODUCT_NAME_EXISTS',
+        { duplicate_fields: ['name'] },
+      );
     }
     const category = await categoryRepository.findById(input.category_id);
     if (!category) throw new AppError(400, 'Danh mục sản phẩm không hợp lệ.', 'INVALID_CATEGORY');

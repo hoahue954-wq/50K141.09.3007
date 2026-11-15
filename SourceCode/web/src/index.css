@@ -1,16 +1,36 @@
 @import "tailwindcss";
 
+@theme {
+  --color-primary: #0056B3;
+  --color-primary-hover: #00458F;
+  --color-primary-soft: #EBF3FA;
+  --color-page-bg: #F4F6F9;
+  --color-success: #28A745;
+  --color-success-hover: #218838;
+  --color-danger: #DC3545;
+  --color-danger-hover: #C82333;
+  --color-amber: #FFF3CD;
+  --color-muted-text: #94A3B8;
+  --color-label: #64748B;
+  --color-table-val: #475569;
+}
+
 @layer base {
   :root {
-    --color-primary: #0056b3;
-    --color-primary-hover: #00458f;
-    --color-primary-soft: #ebf3fa;
-    --color-bg: #f4f6f9;
-    --color-success: #28a745;
+    --color-primary: #0056B3;
+    --color-primary-hover: #00458F;
+    --color-primary-soft: #EBF3FA;
+    --color-bg: #F4F6F9;
+    --color-page-bg: #F4F6F9;
+    --color-success: #28A745;
     --color-success-hover: #218838;
-    --color-danger: #dc3545;
-    --color-danger-hover: #c82333;
-    --color-highlight: #fff3cd;
+    --color-danger: #DC3545;
+    --color-danger-hover: #C82333;
+    --color-highlight: #FFF3CD;
+    --color-amber: #FFF3CD;
+    --color-muted: #94A3B8;
+    --color-label: #64748B;
+    --color-table-val: #475569;
     --surface: #ffffff;
     --surface-muted: #f6f8fb;
     --border: #d8e1ed;
@@ -171,6 +191,16 @@
     padding: 0.625rem 0.75rem;
     color: var(--text-primary);
     font: inherit;
+  }
+
+  /* Hide number input spinners */
+  input[type='number']::-webkit-inner-spin-button,
+  input[type='number']::-webkit-outer-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+  }
+  input[type='number'] {
+    -moz-appearance: textfield;
   }
 
   .ui-table th {

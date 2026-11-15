@@ -38,7 +38,7 @@ type ProductModalState =
   | { type: 'success_create'; product: { name: string; barcode: string; stock: number } }
   | { type: 'invalid_info_edit' }
   | { type: 'duplicate_edit' }
-  | { type: 'success_edit'; product: { name: string; price: number } }
+  | { type: 'success_edit'; product: { name: string; barcode: string; price?: number } }
   | null;
 
 export const ProductsPage: React.FC = () => {
@@ -69,8 +69,6 @@ export const ProductsPage: React.FC = () => {
   const [sellingPrice, setSellingPrice] = useState('');
   const [costPrice, setCostPrice] = useState('');
   const [unit, setUnit] = useState('');
-  const [imageUrl, setImageUrl] = useState('');
-  const [imageUrlError, setImageUrlError] = useState('');
   const [barcodeError, setBarcodeError] = useState('');
   const [formError, setFormError] = useState('');
   const [fieldErrors, setFieldErrors] = useState<{
@@ -80,7 +78,6 @@ export const ProductsPage: React.FC = () => {
     unit?: string;
     costPrice?: string;
     sellingPrice?: string;
-    imageUrl?: string;
   }>({});
 
   const validateBarcode = (val: string): string => {
@@ -90,20 +87,6 @@ export const ProductsPage: React.FC = () => {
       return 'Mã vạch phải gồm đúng 13 chữ số.';
     }
     return '';
-  };
-
-  const validateImageUrl = (url: string): string => {
-    const trimmed = url.trim();
-    if (!trimmed) return '';
-    try {
-      const parsed = new URL(trimmed);
-      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
-        return 'Đường dẫn ảnh phải là URL hợp lệ bắt đầu bằng http:// hoặc https://';
-      }
-      return '';
-    } catch {
-      return 'Đường dẫn ảnh phải là URL hợp lệ bắt đầu bằng http:// hoặc https://';
-    }
   };
 
   const { isOwner, isStaff } = useAuth();
@@ -158,8 +141,6 @@ export const ProductsPage: React.FC = () => {
         setSellingPrice(p.selling_price.toString());
         setCostPrice(p.cost_price ? p.cost_price.toString() : '');
         setUnit(p.unit);
-        setImageUrl(p.image_url || '');
-        setImageUrlError('');
         setFieldErrors({});
         setActiveProduct(p);
       }
@@ -183,8 +164,6 @@ export const ProductsPage: React.FC = () => {
     setSellingPrice('');
     setCostPrice('');
     setUnit('');
-    setImageUrl('');
-    setImageUrlError('');
     setFormError('');
     setFieldErrors({});
     setProductModal(null);
@@ -201,8 +180,6 @@ export const ProductsPage: React.FC = () => {
     setSellingPrice(p.selling_price.toString());
     setCostPrice(p.cost_price ? p.cost_price.toString() : '');
     setUnit(p.unit);
-    setImageUrl(p.image_url || '');
-    setImageUrlError('');
     setFormError('');
     setFieldErrors({});
     setProductModal(null);
@@ -231,7 +208,6 @@ export const ProductsPage: React.FC = () => {
         unit: unit.trim(),
         stock_quantity: 0,
         min_stock: 5,
-        image_url: imageUrl.trim() || undefined,
       });
     },
     onSuccess: (prod) => {
@@ -242,10 +218,31 @@ export const ProductsPage: React.FC = () => {
       });
     },
     onError: (err: any) => {
-      if (err.message?.includes('tồn tại') || err.message?.includes('DUPLICATE')) {
+      let duplicateMessage = '';
+      const isBarcodeDuplicate =
+        err?.code === 'PRODUCT_BARCODE_EXISTS' ||
+        err?.code === 'PRODUCT_DUPLICATE_BOTH' ||
+        err?.message?.includes('Mã vạch') ||
+        products.some((p) => p.barcode === barcode.trim());
+      const isNameDuplicate =
+        err?.code === 'PRODUCT_NAME_EXISTS' ||
+        err?.code === 'PRODUCT_DUPLICATE_BOTH' ||
+        err?.message?.includes('Tên sản phẩm') ||
+        products.some((p) => p.name.trim().toLowerCase() === name.trim().toLowerCase());
+
+      if (isBarcodeDuplicate && isNameDuplicate) {
+        duplicateMessage =
+          'Tên sản phẩm đã tồn tại. Mã vạch đã tồn tại trong hệ thống. Vui lòng sử dụng tên và mã vạch khác.';
+      } else if (isNameDuplicate) {
+        duplicateMessage = 'Tên sản phẩm đã tồn tại. Vui lòng sử dụng tên khác.';
+      } else if (isBarcodeDuplicate) {
+        duplicateMessage = 'Mã vạch đã tồn tại trong hệ thống. Vui lòng sử dụng mã vạch khác.';
+      }
+
+      if (duplicateMessage || err.message?.includes('tồn tại') || err.message?.includes('DUPLICATE')) {
         setProductModal({
           type: 'duplicate_create',
-          message: err.message,
+          message: duplicateMessage || err.message,
         });
       } else {
         setProductModal({ type: 'invalid_info_create' });
@@ -264,14 +261,13 @@ export const ProductsPage: React.FC = () => {
         selling_price: Number(sellingPrice),
         cost_price: Number(costPrice),
         unit: unit.trim(),
-        image_url: imageUrl.trim() || undefined,
       });
     },
     onSuccess: (prod) => {
       queryClient.invalidateQueries({ queryKey: ['products'] });
       setProductModal({
         type: 'success_edit',
-        product: { name: prod.name, price: prod.selling_price },
+        product: { name: prod.name, barcode: prod.barcode, price: prod.selling_price },
       });
     },
     onError: (err: any) => {
@@ -340,9 +336,6 @@ export const ProductsPage: React.FC = () => {
     if (!costPrice) errors.costPrice = 'Giá nhập không được để trống';
     if (!sellingPrice) errors.sellingPrice = 'Giá bán không được để trống';
 
-    const imgErr = validateImageUrl(imageUrl);
-    if (imgErr) errors.imageUrl = imgErr;
-
     setFieldErrors(errors);
 
     // 1. Kiểm tra trường để trống (Mục 45)
@@ -363,7 +356,7 @@ export const ProductsPage: React.FC = () => {
         msg = 'Mã vạch đã tồn tại trong hệ thống. Vui lòng sử dụng mã vạch khác.';
         setFieldErrors((prev) => ({ ...prev, barcode: 'Mã vạch đã tồn tại' }));
       } else if (isDuplicateName && !isDuplicateBarcode) {
-        msg = 'Tên sản phẩm đã tồn tại trong hệ thống. Vui lòng sử dụng tên khác.';
+        msg = 'Tên sản phẩm đã tồn tại. Vui lòng sử dụng tên khác.';
         setFieldErrors((prev) => ({ ...prev, name: 'Tên sản phẩm đã tồn tại' }));
       } else {
         setFieldErrors((prev) => ({ ...prev, barcode: 'Mã vạch đã tồn tại', name: 'Tên sản phẩm đã tồn tại' }));
@@ -375,11 +368,6 @@ export const ProductsPage: React.FC = () => {
     // 3. Kiểm tra tính hợp lệ giá (Mục 46)
     if (isNaN(sp) || sp <= 0 || isNaN(cp) || cp <= 0) {
       setProductModal({ type: 'invalid_info_create' });
-      return;
-    }
-
-    if (imgErr) {
-      setImageUrlError(imgErr);
       return;
     }
 
@@ -400,9 +388,6 @@ export const ProductsPage: React.FC = () => {
     if (!costPrice) errors.costPrice = 'Giá nhập không được để trống';
     if (!sellingPrice) errors.sellingPrice = 'Giá bán không được để trống';
 
-    const imgErr = validateImageUrl(imageUrl);
-    if (imgErr) errors.imageUrl = imgErr;
-
     setFieldErrors(errors);
 
     // 1. Kiểm tra trường chưa hợp lệ / để trống / giá không hợp lệ (Mục 48)
@@ -421,11 +406,6 @@ export const ProductsPage: React.FC = () => {
       return;
     }
 
-    if (imgErr) {
-      setImageUrlError(imgErr);
-      return;
-    }
-
     updateMutation.mutate();
   };
 
@@ -437,7 +417,7 @@ export const ProductsPage: React.FC = () => {
       <div className="p-4 md:p-8 max-w-6xl mx-auto space-y-6">
         <div className="flex items-center justify-between">
           <div>
-            <h1 className="text-2xl font-bold text-[#024E82]">Tạo sản phẩm</h1>
+            <h1 className="text-2xl font-bold text-[#0056B3]">Tạo sản phẩm</h1>
             <p className="text-sm text-slate-500 mt-0.5">
               Nhập đầy đủ thông tin sản phẩm mới. Tồn kho ban đầu mặc định bằng 0.
             </p>
@@ -484,7 +464,7 @@ export const ProductsPage: React.FC = () => {
                   className={`w-full px-3.5 py-2.5 rounded-lg border text-sm focus:outline-none pr-10 ${
                     barcodeError || fieldErrors.barcode
                       ? 'border-danger focus:border-danger'
-                      : 'border-slate-200 focus:border-[#024E82]'
+                      : 'border-slate-200 focus:border-[#0056B3]'
                   }`}
                 />
                 <BarcodeIcon className="w-4 h-4 text-slate-400 absolute right-3 top-3" />
@@ -513,7 +493,7 @@ export const ProductsPage: React.FC = () => {
                 className={`w-full px-3.5 py-2.5 rounded-lg border text-sm focus:outline-none ${
                   fieldErrors.name
                     ? 'border-danger focus:border-danger'
-                    : 'border-slate-200 focus:border-[#024E82]'
+                    : 'border-slate-200 focus:border-[#0056B3]'
                 }`}
               />
               {fieldErrors.name && (
@@ -536,7 +516,7 @@ export const ProductsPage: React.FC = () => {
                 className={`w-full px-3.5 py-2.5 rounded-lg border text-sm focus:outline-none bg-white ${
                   fieldErrors.categoryId
                     ? 'border-danger focus:border-danger'
-                    : 'border-slate-200 focus:border-[#024E82]'
+                    : 'border-slate-200 focus:border-[#0056B3]'
                 }`}
               >
                 <option value="">Chọn danh mục</option>
@@ -568,7 +548,7 @@ export const ProductsPage: React.FC = () => {
                 className={`w-full px-3.5 py-2.5 rounded-lg border text-sm focus:outline-none ${
                   fieldErrors.unit
                     ? 'border-danger focus:border-danger'
-                    : 'border-slate-200 focus:border-[#024E82]'
+                    : 'border-slate-200 focus:border-[#0056B3]'
                 }`}
               />
               {fieldErrors.unit && (
@@ -597,7 +577,7 @@ export const ProductsPage: React.FC = () => {
                 className={`w-full px-3.5 py-2.5 rounded-lg border text-sm focus:outline-none ${
                   fieldErrors.costPrice
                     ? 'border-danger focus:border-danger'
-                    : 'border-slate-200 focus:border-[#024E82]'
+                    : 'border-slate-200 focus:border-[#0056B3]'
                 }`}
               />
               {fieldErrors.costPrice && (
@@ -626,7 +606,7 @@ export const ProductsPage: React.FC = () => {
                 className={`w-full px-3.5 py-2.5 rounded-lg border text-sm focus:outline-none ${
                   fieldErrors.sellingPrice
                     ? 'border-danger focus:border-danger'
-                    : 'border-slate-200 focus:border-[#024E82]'
+                    : 'border-slate-200 focus:border-[#0056B3]'
                 }`}
               />
               {fieldErrors.sellingPrice && (
@@ -654,30 +634,6 @@ export const ProductsPage: React.FC = () => {
                 Sản phẩm mới có tồn kho bằng 0. Nhập hàng để cập nhật số lượng.
               </p>
             </div>
-
-            <div className="md:col-span-2">
-              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                URL ảnh sản phẩm (tùy chọn)
-              </label>
-              <input
-                type="text"
-                value={imageUrl}
-                onChange={(e) => {
-                  const val = e.target.value;
-                  setImageUrl(val);
-                  setImageUrlError(validateImageUrl(val));
-                }}
-                placeholder="https://example.com/anh-san-pham.jpg"
-                className={`w-full px-3.5 py-2.5 rounded-lg border text-sm focus:outline-none ${
-                  imageUrlError
-                    ? 'border-danger focus:border-danger'
-                    : 'border-slate-200 focus:border-[#024E82]'
-                }`}
-              />
-              {imageUrlError && (
-                <p className="mt-1.5 text-xs text-danger font-medium">{imageUrlError}</p>
-              )}
-            </div>
           </div>
 
           <div className="pt-2 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
@@ -696,7 +652,7 @@ export const ProductsPage: React.FC = () => {
                 type="button"
                 onClick={handleSubmitCreate}
                 disabled={createMutation.isPending}
-                className="px-6 py-2.5 bg-[#024E82] hover:bg-blue-900 text-white font-medium rounded-lg text-sm shadow-sm disabled:opacity-70 transition-colors"
+                className="px-6 py-2.5 bg-[#0056B3] hover:bg-[#00458F] text-white font-medium rounded-lg text-sm shadow-sm disabled:opacity-70 transition-colors"
               >
                 {createMutation.isPending ? 'Đang lưu...' : 'Lưu'}
               </button>
@@ -718,7 +674,7 @@ export const ProductsPage: React.FC = () => {
               <div className="w-full flex justify-end">
                 <button
                   onClick={() => setProductModal(null)}
-                  className="px-6 py-2.5 bg-[#024E82] hover:bg-blue-900 text-white text-sm font-semibold rounded-lg transition-colors"
+                  className="px-6 py-2.5 bg-[#0056B3] hover:bg-[#00458F] text-white text-sm font-semibold rounded-lg transition-colors"
                 >
                   Kiểm tra lại
                 </button>
@@ -740,7 +696,7 @@ export const ProductsPage: React.FC = () => {
               <div className="w-full flex justify-end">
                 <button
                   onClick={() => setProductModal(null)}
-                  className="px-6 py-2.5 bg-[#024E82] hover:bg-blue-900 text-white text-sm font-semibold rounded-lg transition-colors"
+                  className="px-6 py-2.5 bg-[#0056B3] hover:bg-[#00458F] text-white text-sm font-semibold rounded-lg transition-colors"
                 >
                   Kiểm tra lại
                 </button>
@@ -762,7 +718,7 @@ export const ProductsPage: React.FC = () => {
               <div className="w-full flex justify-end">
                 <button
                   onClick={() => setProductModal(null)}
-                  className="px-6 py-2.5 bg-[#024E82] hover:bg-blue-900 text-white text-sm font-semibold rounded-lg transition-colors"
+                  className="px-6 py-2.5 bg-[#0056B3] hover:bg-[#00458F] text-white text-sm font-semibold rounded-lg transition-colors"
                 >
                   Kiểm tra lại
                 </button>
@@ -787,7 +743,7 @@ export const ProductsPage: React.FC = () => {
                     setProductModal(null);
                     handleBackToList();
                   }}
-                  className="px-6 py-2.5 bg-[#024E82] hover:bg-blue-900 text-white text-sm font-semibold rounded-lg transition-colors"
+                  className="px-6 py-2.5 bg-[#0056B3] hover:bg-[#00458F] text-white text-sm font-semibold rounded-lg transition-colors"
                 >
                   Đóng
                 </button>
@@ -807,7 +763,7 @@ export const ProductsPage: React.FC = () => {
       <div className="p-4 md:p-8 max-w-6xl mx-auto space-y-6">
         <div className="flex items-center justify-between">
           <div>
-            <h1 className="text-2xl font-bold text-[#024E82]">Sửa thông tin sản phẩm</h1>
+            <h1 className="text-2xl font-bold text-[#0056B3]">Sửa thông tin sản phẩm</h1>
             <p className="text-sm text-slate-500 mt-0.5">
               Cập nhật thông tin sản phẩm. Mã vạch và tồn kho không được chỉnh sửa.
             </p>
@@ -857,7 +813,7 @@ export const ProductsPage: React.FC = () => {
                 className={`w-full px-3.5 py-2.5 rounded-lg border text-sm focus:outline-none ${
                   fieldErrors.name
                     ? 'border-danger focus:border-danger'
-                    : 'border-slate-200 focus:border-[#024E82]'
+                    : 'border-slate-200 focus:border-[#0056B3]'
                 }`}
               />
               {fieldErrors.name && (
@@ -880,7 +836,7 @@ export const ProductsPage: React.FC = () => {
                 className={`w-full px-3.5 py-2.5 rounded-lg border text-sm focus:outline-none bg-white ${
                   fieldErrors.categoryId
                     ? 'border-danger focus:border-danger'
-                    : 'border-slate-200 focus:border-[#024E82]'
+                    : 'border-slate-200 focus:border-[#0056B3]'
                 }`}
               >
                 <option value="">Chọn danh mục</option>
@@ -912,7 +868,7 @@ export const ProductsPage: React.FC = () => {
                 className={`w-full px-3.5 py-2.5 rounded-lg border text-sm focus:outline-none ${
                   fieldErrors.unit
                     ? 'border-danger focus:border-danger'
-                    : 'border-slate-200 focus:border-[#024E82]'
+                    : 'border-slate-200 focus:border-[#0056B3]'
                 }`}
               />
               {fieldErrors.unit && (
@@ -941,7 +897,7 @@ export const ProductsPage: React.FC = () => {
                 className={`w-full px-3.5 py-2.5 rounded-lg border text-sm focus:outline-none ${
                   fieldErrors.costPrice
                     ? 'border-danger focus:border-danger'
-                    : 'border-slate-200 focus:border-[#024E82]'
+                    : 'border-slate-200 focus:border-[#0056B3]'
                 }`}
               />
               {fieldErrors.costPrice && (
@@ -970,7 +926,7 @@ export const ProductsPage: React.FC = () => {
                 className={`w-full px-3.5 py-2.5 rounded-lg border text-sm focus:outline-none ${
                   fieldErrors.sellingPrice
                     ? 'border-danger focus:border-danger'
-                    : 'border-slate-200 focus:border-[#024E82]'
+                    : 'border-slate-200 focus:border-[#0056B3]'
                 }`}
               />
               {fieldErrors.sellingPrice && (
@@ -998,30 +954,6 @@ export const ProductsPage: React.FC = () => {
                 Số lượng tồn kho được quản lý qua nghiệp vụ nhập, bán và điều chỉnh hàng.
               </p>
             </div>
-
-            <div className="md:col-span-2">
-              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                URL ảnh sản phẩm (tùy chọn)
-              </label>
-              <input
-                type="text"
-                value={imageUrl}
-                onChange={(e) => {
-                  const val = e.target.value;
-                  setImageUrl(val);
-                  setImageUrlError(validateImageUrl(val));
-                }}
-                placeholder="https://example.com/anh-san-pham.jpg"
-                className={`w-full px-3.5 py-2.5 rounded-lg border text-sm focus:outline-none ${
-                  imageUrlError
-                    ? 'border-danger focus:border-danger'
-                    : 'border-slate-200 focus:border-[#024E82]'
-                }`}
-              />
-              {imageUrlError && (
-                <p className="mt-1.5 text-xs text-danger font-medium">{imageUrlError}</p>
-              )}
-            </div>
           </div>
 
           <div className="pt-2 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
@@ -1040,7 +972,7 @@ export const ProductsPage: React.FC = () => {
                 type="button"
                 onClick={handleSubmitEdit}
                 disabled={updateMutation.isPending}
-                className="px-6 py-2.5 bg-[#024E82] hover:bg-blue-900 text-white font-medium rounded-lg text-sm shadow-sm disabled:opacity-70 transition-colors"
+                className="px-6 py-2.5 bg-[#0056B3] hover:bg-[#00458F] text-white font-medium rounded-lg text-sm shadow-sm disabled:opacity-70 transition-colors"
               >
                 {updateMutation.isPending ? 'Đang lưu...' : 'Lưu'}
               </button>
@@ -1062,7 +994,7 @@ export const ProductsPage: React.FC = () => {
               <div className="w-full flex justify-end">
                 <button
                   onClick={() => setProductModal(null)}
-                  className="px-6 py-2.5 bg-[#024E82] hover:bg-blue-900 text-white text-sm font-semibold rounded-lg transition-colors"
+                  className="px-6 py-2.5 bg-[#0056B3] hover:bg-[#00458F] text-white text-sm font-semibold rounded-lg transition-colors"
                 >
                   Kiểm tra lại
                 </button>
@@ -1084,7 +1016,7 @@ export const ProductsPage: React.FC = () => {
               <div className="w-full flex justify-end">
                 <button
                   onClick={() => setProductModal(null)}
-                  className="px-6 py-2.5 bg-[#024E82] hover:bg-blue-900 text-white text-sm font-semibold rounded-lg transition-colors"
+                  className="px-6 py-2.5 bg-[#0056B3] hover:bg-[#00458F] text-white text-sm font-semibold rounded-lg transition-colors"
                 >
                   Kiểm tra lại
                 </button>
@@ -1099,9 +1031,9 @@ export const ProductsPage: React.FC = () => {
               <div className="w-16 h-16 rounded-full border border-emerald-300 flex items-center justify-center text-emerald-500 mb-4">
                 <Check className="w-8 h-8 stroke-[2.5]" />
               </div>
-              <h3 className="text-lg font-bold text-slate-800 mb-2">Sửa thông tin sản phẩm thành công</h3>
+              <h3 className="text-lg font-bold text-slate-800 mb-2">Cập nhật thông tin sản phẩm thành công</h3>
               <p className="text-xs sm:text-sm text-slate-500 leading-relaxed mb-6">
-                Đã cập nhật {productModal.product.name}. Giá bán: {productModal.product.price.toLocaleString('vi-VN')} VND. Mã vạch và tồn kho không thay đổi.
+                Đã cập nhật {productModal.product.name} ({productModal.product.barcode}).
               </p>
               <div className="w-full flex justify-end">
                 <button
@@ -1109,7 +1041,7 @@ export const ProductsPage: React.FC = () => {
                     setProductModal(null);
                     handleBackToList();
                   }}
-                  className="px-6 py-2.5 bg-[#024E82] hover:bg-blue-900 text-white text-sm font-semibold rounded-lg transition-colors"
+                  className="px-6 py-2.5 bg-[#0056B3] hover:bg-[#00458F] text-white text-sm font-semibold rounded-lg transition-colors"
                 >
                   Đóng
                 </button>
@@ -1129,7 +1061,7 @@ export const ProductsPage: React.FC = () => {
       <div className="p-4 md:p-8 max-w-6xl mx-auto space-y-6">
         <div className="flex items-center justify-between">
           <div>
-            <h1 className="text-2xl font-bold text-[#024E82]">Thông tin chi tiết sản phẩm</h1>
+            <h1 className="text-2xl font-bold text-[#0056B3]">Thông tin chi tiết sản phẩm</h1>
             <p className="text-sm text-slate-500 mt-0.5">
               Xem đầy đủ thông tin sản phẩm. Dữ liệu không thay đổi.
             </p>
@@ -1137,7 +1069,7 @@ export const ProductsPage: React.FC = () => {
           {/* Mục 41: Nút quay lại màu xanh biển */}
           <button
             onClick={handleBackToList}
-            className="inline-flex items-center gap-1.5 px-4 py-2 bg-white border border-slate-200 hover:bg-slate-50 text-[#024E82] font-semibold rounded-lg text-sm shadow-2xs transition-colors"
+            className="inline-flex items-center gap-1.5 px-4 py-2 bg-white border border-slate-200 hover:bg-slate-50 text-[#0056B3] font-semibold rounded-lg text-sm shadow-2xs transition-colors"
           >
             <ArrowLeft className="w-4 h-4" />
             Quay lại
@@ -1232,7 +1164,7 @@ export const ProductsPage: React.FC = () => {
                   type="text"
                   value={currentProduct.selling_price.toLocaleString('vi-VN')}
                   readOnly
-                  className="w-full px-3.5 py-2.5 rounded-lg border border-slate-200 bg-slate-50 text-sm text-slate-800 pr-10 cursor-not-allowed font-bold"
+                  className="w-full px-3.5 py-2.5 rounded-lg border border-slate-200 bg-slate-50 text-sm text-[#475569] pr-10 cursor-not-allowed font-normal"
                 />
                 <Lock className="w-4 h-4 text-slate-400 absolute right-3 top-3" />
               </div>
@@ -1277,7 +1209,7 @@ export const ProductsPage: React.FC = () => {
                     href={currentProduct.image_url}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="text-xs text-[#024E82] hover:underline break-all"
+                    className="text-xs text-[#0056B3] hover:underline break-all"
                   >
                     {currentProduct.image_url}
                   </a>
@@ -1290,7 +1222,7 @@ export const ProductsPage: React.FC = () => {
             <button
               type="button"
               onClick={handleBackToList}
-              className="px-6 py-2.5 bg-[#024E82] hover:bg-blue-900 text-white font-medium rounded-lg text-sm shadow-sm transition-colors"
+              className="px-6 py-2.5 bg-[#0056B3] hover:bg-[#00458F] text-white font-medium rounded-lg text-sm shadow-sm transition-colors"
             >
               Đóng
             </button>
@@ -1308,7 +1240,7 @@ export const ProductsPage: React.FC = () => {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-[#024E82]">Sản phẩm</h1>
+          <h1 className="text-2xl font-bold text-[#0056B3]">Sản phẩm</h1>
           <p className="text-sm text-slate-500 mt-0.5">
             Cho xem, tạo mới, cập nhật và xóa thông tin sản phẩm trực tiếp trên phần mềm.
           </p>
@@ -1317,7 +1249,7 @@ export const ProductsPage: React.FC = () => {
         {isOwner && (
           <button
             onClick={handleOpenCreate}
-            className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#024E82] hover:bg-blue-900 text-white font-medium rounded-lg text-sm shadow-sm transition-colors"
+            className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#0056B3] hover:bg-[#00458F] text-white font-medium rounded-lg text-sm shadow-sm transition-colors"
           >
             <Plus className="w-4 h-4" />
             Tạo sản phẩm
@@ -1340,7 +1272,7 @@ export const ProductsPage: React.FC = () => {
               }
             }}
             placeholder="Tìm theo tên sản phẩm..."
-            className="w-full pl-10 pr-3.5 py-2.5 rounded-lg border border-slate-200 text-sm text-slate-700 placeholder:text-slate-400 focus:outline-none focus:border-[#024E82] bg-white"
+            className="w-full pl-10 pr-3.5 py-2.5 rounded-lg border border-slate-200 text-sm text-slate-700 placeholder:text-slate-400 focus:outline-none focus:border-[#0056B3] bg-white"
           />
         </div>
 
@@ -1350,7 +1282,9 @@ export const ProductsPage: React.FC = () => {
             setSelectedCatId(e.target.value);
             setPage(1);
           }}
-          className="px-3.5 py-2.5 rounded-lg border border-slate-200 text-sm text-slate-700 focus:outline-none focus:border-[#024E82] bg-white shadow-2xs min-w-48"
+          className={`px-3.5 py-2.5 rounded-lg border border-slate-200 text-sm focus:outline-none focus:border-[#0056B3] bg-white shadow-2xs min-w-48 ${
+            selectedCatId ? 'text-slate-700 font-normal' : 'text-slate-400 font-normal'
+          }`}
         >
           <option value="" className="text-slate-400">Tìm kiếm theo danh mục</option>
           {categories.map((c) => (
@@ -1365,7 +1299,7 @@ export const ProductsPage: React.FC = () => {
             setSearchQuery(searchInput);
             setPage(1);
           }}
-          className="inline-flex items-center justify-center gap-2 px-5 py-2.5 bg-[#024E82] hover:bg-blue-900 text-white font-medium rounded-lg text-sm shadow-sm transition-colors"
+          className="inline-flex items-center justify-center gap-2 px-5 py-2.5 bg-[#0056B3] hover:bg-[#00458F] text-white font-medium rounded-lg text-sm shadow-sm transition-colors"
         >
           <Search className="w-4 h-4" />
           Tìm kiếm
@@ -1388,7 +1322,7 @@ export const ProductsPage: React.FC = () => {
             <div className="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between">
               <div className="flex items-center gap-2.5">
                 <span className="font-semibold text-slate-800 text-sm">Danh sách sản phẩm</span>
-                <span className="px-2.5 py-0.5 rounded-full text-xs font-medium bg-primary-soft text-[#024E82]">
+                <span className="px-2.5 py-0.5 rounded-full text-xs font-medium bg-primary-soft text-[#0056B3]">
                   {filteredProducts.length} sản phẩm
                 </span>
               </div>
@@ -1424,7 +1358,7 @@ export const ProductsPage: React.FC = () => {
                         <td className="py-3.5 px-4">
                           <button
                             onClick={() => handleOpenDetail(p)}
-                            className="font-medium text-[#024E82] hover:underline text-left"
+                            className="font-medium text-[#0056B3] hover:underline text-left"
                           >
                             {p.name}
                           </button>
@@ -1439,7 +1373,7 @@ export const ProductsPage: React.FC = () => {
                           <div className="flex items-center justify-center gap-3 text-xs">
                             <button
                               onClick={() => handleOpenDetail(p)}
-                              className="inline-flex items-center gap-1 text-[#024E82] hover:underline"
+                              className="inline-flex items-center gap-1 text-[#0056B3] hover:underline"
                             >
                               <Eye className="w-3.5 h-3.5" /> Xem
                             </button>
@@ -1448,7 +1382,7 @@ export const ProductsPage: React.FC = () => {
                               <>
                                 <button
                                   onClick={() => handleOpenEdit(p)}
-                                  className="inline-flex items-center gap-1 text-slate-600 hover:text-[#024E82] hover:underline"
+                                  className="inline-flex items-center gap-1 text-slate-600 hover:text-[#0056B3] hover:underline"
                                 >
                                   <Edit2 className="w-3.5 h-3.5" /> Sửa
                                 </button>
@@ -1489,7 +1423,7 @@ export const ProductsPage: React.FC = () => {
                   <ChevronLeft className="w-4 h-4" />
                 </button>
                 {filteredProducts.length === 0 ? (
-                  <button className="w-6 h-6 rounded text-xs font-medium bg-[#024E82] text-white">
+                  <button className="w-6 h-6 rounded text-xs font-medium bg-[#0056B3] text-white">
                     1
                   </button>
                 ) : (
@@ -1499,7 +1433,7 @@ export const ProductsPage: React.FC = () => {
                       onClick={() => setPage(pg)}
                       className={`w-6 h-6 rounded text-xs font-medium transition-colors ${
                         page === pg
-                          ? 'bg-[#024E82] text-white'
+                          ? 'bg-[#0056B3] text-white'
                           : 'hover:bg-[var(--color-primary-soft)] text-slate-700'
                       }`}
                     >

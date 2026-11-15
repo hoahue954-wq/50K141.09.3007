@@ -164,6 +164,7 @@ test('rejects duplicate product barcodes and names', async () => {
   productRepository.findByBarcode = async () => productFixture as unknown as Product & {
     category: { name: string };
   };
+  productRepository.findByName = async () => null;
   await assertAppError(
     () => catalogService.createProduct({
       barcode: productFixture.barcode,
@@ -192,6 +193,24 @@ test('rejects duplicate product barcodes and names', async () => {
     }, true),
     409,
     'PRODUCT_NAME_EXISTS',
+  );
+
+  productRepository.findByBarcode = async () => productFixture as unknown as Product & {
+    category: { name: string };
+  };
+  productRepository.findByName = async () => productFixture as unknown as Product;
+  await assertAppError(
+    () => catalogService.createProduct({
+      barcode: productFixture.barcode,
+      name: 'Nước suối',
+      category_id: categoryFixture.id,
+      cost_price: 500,
+      selling_price: 1000,
+      unit: 'chai',
+      min_stock: 0,
+    }, true),
+    409,
+    'PRODUCT_DUPLICATE_BOTH',
   );
 });
 
