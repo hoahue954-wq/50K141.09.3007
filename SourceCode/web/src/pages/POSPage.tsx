@@ -855,9 +855,9 @@ export const POSPage: React.FC = () => {
             </div>
             <button
               onClick={handleResetOrder}
-              className="px-4 py-2 bg-[#0056B3] hover:bg-[#00458F] text-white text-xs font-bold rounded-xl flex items-center gap-1.5 transition-colors cursor-pointer"
+              className="inline-flex items-center gap-2 px-5 py-2.5 bg-[#0056B3] hover:bg-[#00458F] text-white text-sm font-bold rounded-full shadow-xs transition-colors cursor-pointer"
             >
-              <Plus className="w-4 h-4" />
+              <Plus className="w-4 h-4 stroke-[2.5]" />
               <span>Tạo đơn hàng mới</span>
             </button>
           </div>

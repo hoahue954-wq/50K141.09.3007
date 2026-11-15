@@ -73,6 +73,68 @@ function parseVNDateString(dStr: string): Date | null {
   return null;
 }
 
+export interface MonthDataPoint {
+  time: string;
+  day: string;
+  value: number;
+  revenue: number;
+  profit: number;
+  isPeak: boolean;
+  dateStr: string;
+}
+
+export function buildMonthContinuousData(
+  year: number,
+  month: number,
+  rawData: Array<{ period?: string; [key: string]: any }>,
+  valueKey: string,
+  labelKey: 'time' | 'day' = 'time'
+): MonthDataPoint[] {
+  const totalDays = new Date(year, month, 0).getDate();
+  const dataMap = new Map<string, number>();
+
+  for (const item of rawData || []) {
+    if (!item.period) continue;
+    const parts = item.period.split('-');
+    const dStr = parts.length === 3 ? parts[2] : item.period;
+    const val = Number(item[valueKey]) || 0;
+    dataMap.set(dStr, (dataMap.get(dStr) || 0) + val);
+  }
+
+  let maxVal = 0;
+  const list: MonthDataPoint[] = [];
+
+  for (let d = 1; d <= totalDays; d++) {
+    const dayStr = String(d).padStart(2, '0');
+    const val = dataMap.get(dayStr) || 0;
+    if (val > maxVal) maxVal = val;
+    list.push({
+      time: dayStr,
+      day: dayStr,
+      value: val,
+      revenue: val,
+      profit: val,
+      isPeak: false,
+      dateStr: `${year}-${String(month).padStart(2, '0')}-${dayStr}`,
+    });
+  }
+
+  return list.map((item) => ({
+    ...item,
+    isPeak: maxVal > 0 && item.value === maxVal,
+  }));
+}
+
+function vnDateStrToApiStr(vnStr: string): string {
+  if (!vnStr) return '';
+  const parts = vnStr.trim().split('/');
+  if (parts.length === 3) {
+    const [d, m, y] = parts;
+    return `${y}-${m.padStart(2, '0')}-${d.padStart(2, '0')}`;
+  }
+  return vnStr;
+}
+
 export const ReportsPage: React.FC = () => {
   const [searchParams] = useSearchParams();
   const tabParam = (searchParams.get('tab') as ReportTab) || 'revenue';
@@ -81,11 +143,34 @@ export const ReportsPage: React.FC = () => {
   const now = new Date();
   const currentYear = now.getFullYear();
   const currentMonth = now.getMonth() + 1;
+  const todayFormatted = formatDate(now);
 
-  // Doanh thu filters
+  const todayApiStr = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Ho_Chi_Minh',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(now);
+
+  // Doanh thu filters (trạng thái input)
   const [revenuePeriod, setRevenuePeriod] = useState<RevenuePeriod>('today');
-  const [fromDate, setFromDate] = useState(() => formatDate(new Date()));
-  const [toDate, setToDate] = useState(() => formatDate(new Date()));
+  const [fromDate, setFromDate] = useState(todayFormatted);
+  const [toDate, setToDate] = useState(todayFormatted);
+
+  // Trạng thái lọc thực tế được áp dụng cho dữ liệu và biểu đồ doanh thu
+  const [appliedRevenue, setAppliedRevenue] = useState<{
+    period: RevenuePeriod;
+    from: string;
+    to: string;
+    year: number;
+    month: number;
+  }>({
+    period: 'today',
+    from: todayApiStr,
+    to: todayApiStr,
+    year: currentYear,
+    month: currentMonth,
+  });
 
   const fromDateInputRef = useRef<HTMLInputElement>(null);
   const toDateInputRef = useRef<HTMLInputElement>(null);
@@ -106,56 +191,21 @@ export const ReportsPage: React.FC = () => {
   const { showSuccess, showError } = useToast();
   const queryClient = useQueryClient();
 
-  const todayApiStr = new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Asia/Ho_Chi_Minh',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).format(now);
-
   // Kiểm tra ngày bắt đầu > ngày kết thúc (Mục 17)
   const parsedFrom = parseVNDateString(fromDate);
   const parsedTo = parseVNDateString(toDate);
   const isDateRangeInvalid =
-    revenuePeriod === 'custom' &&
     parsedFrom !== null &&
     parsedTo !== null &&
     parsedFrom.getTime() > parsedTo.getTime();
 
-  const getEffectiveRange = () => {
-    if (revenuePeriod === 'today') {
-      return { from: todayApiStr, to: todayApiStr, groupBy: 'day' as const };
-    }
-    if (revenuePeriod === '7days') {
-      const d = new Date(now.getTime() - 6 * 24 * 60 * 60 * 1000);
-      const from7 = new Intl.DateTimeFormat('en-CA', {
-        timeZone: 'Asia/Ho_Chi_Minh',
-        year: 'numeric',
-        month: '2-digit',
-        day: '2-digit',
-      }).format(d);
-      return { from: from7, to: todayApiStr, groupBy: 'day' as const };
-    }
-    if (revenuePeriod === 'month') {
-      const firstDay = `${currentYear}-${String(currentMonth).padStart(2, '0')}-01`;
-      const lastDayNum = new Date(Date.UTC(currentYear, currentMonth, 0)).getUTCDate();
-      const lastDay = `${currentYear}-${String(currentMonth).padStart(2, '0')}-${String(lastDayNum).padStart(2, '0')}`;
-      return { from: firstDay, to: lastDay, groupBy: 'day' as const };
-    }
-    const f = fromDate.includes('/') ? fromDate.split('/').reverse().join('-') : fromDate || todayApiStr;
-    const t = toDate.includes('/') ? toDate.split('/').reverse().join('-') : toDate || todayApiStr;
-    return { from: f, to: t, groupBy: 'day' as const };
-  };
-
-  const { from: queryFrom, to: queryTo, groupBy: queryGroupBy } = getEffectiveRange();
-
-  // Query dữ liệu doanh thu từ API
+  // Query dữ liệu doanh thu từ API dựa trên appliedRevenue
   const {
     data: revenueReport,
     refetch: refetchRevenue,
   } = useQuery({
-    queryKey: ['revenue-report', queryFrom, queryTo, queryGroupBy],
-    queryFn: () => api.reports.getRevenueReport(queryFrom, queryTo, queryGroupBy),
+    queryKey: ['revenue-report', appliedRevenue.from, appliedRevenue.to, 'day'],
+    queryFn: () => api.reports.getRevenueReport(appliedRevenue.from, appliedRevenue.to, 'day'),
     enabled: !isDateRangeInvalid,
   });
 
@@ -163,9 +213,9 @@ export const ReportsPage: React.FC = () => {
     data: dailyReport,
     refetch: refetchDaily,
   } = useQuery({
-    queryKey: ['daily-report', queryFrom],
-    queryFn: () => api.reports.getDailyReport(queryFrom),
-    enabled: !isDateRangeInvalid,
+    queryKey: ['daily-report', appliedRevenue.from],
+    queryFn: () => api.reports.getDailyReport(appliedRevenue.from),
+    enabled: !isDateRangeInvalid && appliedRevenue.period === 'today',
   });
 
   // Kiểm tra tháng báo cáo lợi nhuận > tháng hiện tại (Mục 24)
@@ -258,12 +308,17 @@ export const ReportsPage: React.FC = () => {
   };
 
   // Dữ liệu biểu đồ doanh thu
-  let rawRevenueData: { time: string; value: number }[] = [];
-  if (revenuePeriod === 'today') {
+  let rawRevenueData: MonthDataPoint[] = [];
+  if (appliedRevenue.period === 'today') {
     if (dailyReport?.hourlyRevenue && dailyReport.hourlyRevenue.length > 0) {
       rawRevenueData = dailyReport.hourlyRevenue.map((b: any) => ({
         time: b.time,
+        day: b.time,
         value: b.revenue,
+        revenue: b.revenue,
+        profit: 0,
+        isPeak: false,
+        dateStr: appliedRevenue.from,
       }));
     } else {
       const currentHcmHour = Number(new Intl.DateTimeFormat('en-US', {
@@ -273,11 +328,17 @@ export const ReportsPage: React.FC = () => {
       }).format(now));
       const lastBucketStart = currentHcmHour < 6 ? 6 : (currentHcmHour % 2 === 0 ? currentHcmHour : currentHcmHour - 1);
 
-      const buckets: { time: string; value: number }[] = [];
+      const buckets: MonthDataPoint[] = [];
       for (let h = 6; h <= lastBucketStart; h += 2) {
+        const timeLabel = `${String(h).padStart(2, '0')}h`;
         buckets.push({
-          time: `${String(h).padStart(2, '0')}h`,
+          time: timeLabel,
+          day: timeLabel,
           value: 0,
+          revenue: 0,
+          profit: 0,
+          isPeak: false,
+          dateStr: appliedRevenue.from,
         });
       }
 
@@ -296,18 +357,33 @@ export const ReportsPage: React.FC = () => {
           : Math.min(lastBucketStart, invHour % 2 === 0 ? invHour : invHour - 1);
         const bucketIdx = Math.floor((bucketHour - 6) / 2);
         if (buckets[bucketIdx]) {
-          buckets[bucketIdx].value += Number(inv.total_amount) || 0;
+          const amt = Number(inv.total_amount) || 0;
+          buckets[bucketIdx].value += amt;
+          buckets[bucketIdx].revenue += amt;
         }
       }
       rawRevenueData = buckets;
     }
+  } else if (appliedRevenue.period === 'month') {
+    rawRevenueData = buildMonthContinuousData(
+      appliedRevenue.year,
+      appliedRevenue.month,
+      revenueReport?.data ?? [],
+      'revenue',
+      'time'
+    );
   } else {
     rawRevenueData = (revenueReport?.data ?? []).map((item) => {
       const parts = item.period.split('-');
       const label = parts.length === 3 ? `${parts[2]}/${parts[1]}` : item.period;
       return {
         time: label,
+        day: label,
         value: item.revenue,
+        revenue: item.revenue,
+        profit: 0,
+        isPeak: false,
+        dateStr: item.period,
       };
     });
   }
@@ -322,7 +398,7 @@ export const ReportsPage: React.FC = () => {
   const calculatedChartSum = currentRevenueData.reduce((sum, item) => sum + item.value, 0);
   const totalRevenueVal = isDateRangeInvalid
     ? 0
-    : revenuePeriod === 'today'
+    : appliedRevenue.period === 'today'
     ? (dailyReport?.totalRevenue ?? calculatedChartSum)
     : revenueReport?.data && revenueReport.data.length > 0
     ? calculatedChartSum
@@ -330,11 +406,11 @@ export const ReportsPage: React.FC = () => {
 
   const totalOrdersVal = isDateRangeInvalid
     ? 0
-    : revenueReport?.summary?.invoice_count ?? (revenuePeriod === 'today' ? (dailyReport?.invoices?.length ?? 0) : 0);
+    : revenueReport?.summary?.invoice_count ?? (appliedRevenue.period === 'today' ? (dailyReport?.invoices?.length ?? 0) : 0);
 
   const totalItemsVal = isDateRangeInvalid
     ? 0
-    : revenuePeriod === 'today'
+    : appliedRevenue.period === 'today'
     ? (dailyReport?.invoices ?? []).reduce((sum, inv) => sum + (inv.items ?? []).reduce((s, it) => s + it.quantity, 0), 0)
     : (monthlyReport?.soldProducts ?? []).reduce((sum, p) => sum + p.quantity, 0);
 
@@ -344,20 +420,15 @@ export const ReportsPage: React.FC = () => {
     items: totalItemsVal,
   };
 
-  // Dữ liệu lợi nhuận từng ngày từ API
-  const rawProfitData = (profitReport?.data ?? []).map((item) => {
-    const parts = item.period.split('-');
-    const label = parts.length === 3 ? `${parts[2]}/${parts[1]}` : item.period;
-    return {
-      day: label,
-      profit: item.net_profit,
-    };
-  });
-  const maxProfit = Math.max(0, ...rawProfitData.map((d) => d.profit));
-  const dailyProfitData = rawProfitData.map((d) => ({
-    ...d,
-    isPeak: maxProfit > 0 && d.profit === maxProfit,
-  }));
+  // Dữ liệu lợi nhuận từng ngày từ API (LỖI 3: Dùng chung hàm buildMonthContinuousData)
+  const dailyProfitData = buildMonthContinuousData(
+    selectedProfitYear,
+    selectedProfitMonth,
+    profitReport?.data ?? [],
+    'net_profit',
+    'day'
+  );
+  const maxProfit = Math.max(0, ...dailyProfitData.map((d) => d.profit));
 
   const monthlyRevenue = monthlyReport?.totalRevenue ?? profitReport?.summary?.revenue ?? 0;
   const monthlyExpenses = monthlyReport?.totalExpenses ?? profitReport?.summary?.expenses ?? 0;
@@ -372,19 +443,70 @@ export const ReportsPage: React.FC = () => {
   const handleSelectRevenuePeriod = (period: RevenuePeriod) => {
     setRevenuePeriod(period);
     if (period === 'today') {
-      const todayFormatted = formatDate(new Date());
       setFromDate(todayFormatted);
       setToDate(todayFormatted);
+      setAppliedRevenue({
+        period: 'today',
+        from: todayApiStr,
+        to: todayApiStr,
+        year: currentYear,
+        month: currentMonth,
+      });
     } else if (period === '7days') {
       const d = new Date(now.getTime() - 6 * 24 * 60 * 60 * 1000);
-      setFromDate(formatDate(d));
-      setToDate(formatDate(new Date()));
+      const from7Formatted = formatDate(d);
+      const from7Api = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Asia/Ho_Chi_Minh',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+      }).format(d);
+      setFromDate(from7Formatted);
+      setToDate(todayFormatted);
+      setAppliedRevenue({
+        period: '7days',
+        from: from7Api,
+        to: todayApiStr,
+        year: currentYear,
+        month: currentMonth,
+      });
     } else if (period === 'month') {
       const first = new Date(currentYear, currentMonth - 1, 1);
       const last = new Date(currentYear, currentMonth, 0);
-      setFromDate(formatDate(first));
-      setToDate(formatDate(last));
+      const firstFormatted = formatDate(first);
+      const lastFormatted = formatDate(last);
+      const firstDayNum = '01';
+      const lastDayNum = String(last.getDate()).padStart(2, '0');
+      const firstApi = `${currentYear}-${String(currentMonth).padStart(2, '0')}-${firstDayNum}`;
+      const lastApi = `${currentYear}-${String(currentMonth).padStart(2, '0')}-${lastDayNum}`;
+      setFromDate(firstFormatted);
+      setToDate(lastFormatted);
+      setAppliedRevenue({
+        period: 'month',
+        from: firstApi,
+        to: lastApi,
+        year: currentYear,
+        month: currentMonth,
+      });
     }
+  };
+
+  const handleApplyRevenue = () => {
+    if (isDateRangeInvalid || !parsedFrom || !parsedTo) {
+      return;
+    }
+    const fromApi = vnDateStrToApiStr(fromDate);
+    const toApi = vnDateStrToApiStr(toDate);
+
+    setAppliedRevenue({
+      period: revenuePeriod,
+      from: fromApi,
+      to: toApi,
+      year: parsedFrom.getFullYear(),
+      month: parsedFrom.getMonth() + 1,
+    });
+    refetchRevenue();
+    refetchDaily();
   };
 
   const handleSelectProfitPeriod = (period: 'this_month' | 'last_month') => {
@@ -442,89 +564,85 @@ export const ReportsPage: React.FC = () => {
               </div>
             </div>
 
-            {/* Chế độ Tùy chọn (img05 -> img06) */}
-            {revenuePeriod === 'custom' && (
-              <div className="flex flex-wrap items-center gap-3 pt-2">
-                <span className="text-xs sm:text-sm font-medium text-slate-700 shrink-0">Từ ngày</span>
-                <div className="relative w-40 sm:w-48">
-                  <input
-                    type="text"
-                    value={fromDate}
-                    readOnly
-                    onClick={() => {
-                      fromDateInputRef.current?.showPicker?.();
-                      fromDateInputRef.current?.focus();
-                    }}
-                    className={`w-full px-3 py-2 pr-9 rounded-xl border text-sm outline-none bg-white cursor-pointer ${
-                      isDateRangeInvalid ? 'border-red-500 bg-red-50/20' : 'border-slate-200 focus:border-blue-600'
-                    }`}
-                  />
-                  <Calendar
-                    onClick={() => {
-                      fromDateInputRef.current?.showPicker?.();
-                      fromDateInputRef.current?.focus();
-                    }}
-                    className="w-4 h-4 text-slate-400 absolute right-2.5 top-2.5 pointer-events-none cursor-pointer"
-                  />
-                  <input
-                    type="date"
-                    ref={fromDateInputRef}
-                    className="sr-only"
-                    onChange={(e) => {
-                      if (e.target.value) {
-                        const [y, m, d] = e.target.value.split('-');
-                        setFromDate(`${d}/${m}/${y}`);
-                      }
-                    }}
-                  />
-                </div>
-
-                <span className="text-xs sm:text-sm font-medium text-slate-700 shrink-0">Đến ngày</span>
-                <div className="relative w-40 sm:w-48">
-                  <input
-                    type="text"
-                    value={toDate}
-                    readOnly
-                    onClick={() => {
-                      toDateInputRef.current?.showPicker?.();
-                      toDateInputRef.current?.focus();
-                    }}
-                    className={`w-full px-3 py-2 pr-9 rounded-xl border text-sm outline-none bg-white cursor-pointer ${
-                      isDateRangeInvalid ? 'border-red-500 bg-red-50/20' : 'border-slate-200 focus:border-blue-600'
-                    }`}
-                  />
-                  <Calendar
-                    onClick={() => {
-                      toDateInputRef.current?.showPicker?.();
-                      toDateInputRef.current?.focus();
-                    }}
-                    className="w-4 h-4 text-slate-400 absolute right-2.5 top-2.5 pointer-events-none cursor-pointer"
-                  />
-                  <input
-                    type="date"
-                    ref={toDateInputRef}
-                    className="sr-only"
-                    onChange={(e) => {
-                      if (e.target.value) {
-                        const [y, m, d] = e.target.value.split('-');
-                        setToDate(`${d}/${m}/${y}`);
-                      }
-                    }}
-                  />
-                </div>
-
-                <button
-                  type="button"
+            {/* Hàng 2: Từ ngày, Đến ngày và Xem báo cáo (Luôn hiển thị) */}
+            <div className="flex flex-wrap items-center gap-3 pt-1">
+              <span className="text-xs sm:text-sm font-medium text-slate-700 shrink-0">Từ ngày</span>
+              <div className="relative w-40 sm:w-48">
+                <input
+                  type="text"
+                  value={fromDate}
+                  readOnly
                   onClick={() => {
-                    refetchRevenue();
-                    refetchDaily();
+                    try {
+                      fromDateInputRef.current?.showPicker();
+                    } catch {
+                      fromDateInputRef.current?.focus();
+                    }
                   }}
-                  className="px-6 py-2.5 bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-white text-sm font-bold rounded-xl shadow-xs transition-colors shrink-0"
-                >
-                  Xem báo cáo
-                </button>
+                  className={`w-full px-3 py-2 pr-9 rounded-xl border text-sm outline-none bg-white cursor-pointer ${
+                    isDateRangeInvalid ? 'border-red-500 bg-red-50/20' : 'border-slate-200 focus:border-blue-600'
+                  }`}
+                />
+                <Calendar
+                  className="w-4 h-4 text-slate-400 absolute right-2.5 top-2.5 pointer-events-none"
+                />
+                <input
+                  type="date"
+                  ref={fromDateInputRef}
+                  className="sr-only"
+                  onChange={(e) => {
+                    if (e.target.value) {
+                      const [y, m, d] = e.target.value.split('-');
+                      setFromDate(`${d}/${m}/${y}`);
+                      setRevenuePeriod('custom');
+                    }
+                  }}
+                />
               </div>
-            )}
+
+              <span className="text-xs sm:text-sm font-medium text-slate-700 shrink-0">Đến ngày</span>
+              <div className="relative w-40 sm:w-48">
+                <input
+                  type="text"
+                  value={toDate}
+                  readOnly
+                  onClick={() => {
+                    try {
+                      toDateInputRef.current?.showPicker();
+                    } catch {
+                      toDateInputRef.current?.focus();
+                    }
+                  }}
+                  className={`w-full px-3 py-2 pr-9 rounded-xl border text-sm outline-none bg-white cursor-pointer ${
+                    isDateRangeInvalid ? 'border-red-500 bg-red-50/20' : 'border-slate-200 focus:border-blue-600'
+                  }`}
+                />
+                <Calendar
+                  className="w-4 h-4 text-slate-400 absolute right-2.5 top-2.5 pointer-events-none"
+                />
+                <input
+                  type="date"
+                  ref={toDateInputRef}
+                  className="sr-only"
+                  onChange={(e) => {
+                    if (e.target.value) {
+                      const [y, m, d] = e.target.value.split('-');
+                      setToDate(`${d}/${m}/${y}`);
+                      setRevenuePeriod('custom');
+                    }
+                  }}
+                />
+              </div>
+
+              <button
+                type="button"
+                onClick={handleApplyRevenue}
+                disabled={isDateRangeInvalid}
+                className="px-6 py-2.5 bg-[#0056B3] hover:bg-[#00458F] text-white text-sm font-bold rounded-xl shadow-xs transition-colors shrink-0 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+              >
+                Xem báo cáo
+              </button>
+            </div>
 
             {/* Thông báo lỗi khi ngày bắt đầu > ngày kết thúc (Mục 17 - image25) */}
             {isDateRangeInvalid && (
@@ -607,8 +725,9 @@ export const ReportsPage: React.FC = () => {
                         <XAxis
                           dataKey="time"
                           stroke="#64748B"
-                          fontSize={11}
+                          fontSize={10}
                           tickLine={false}
+                          interval={0}
                         />
                         <YAxis
                           stroke="#64748B"
@@ -621,12 +740,16 @@ export const ReportsPage: React.FC = () => {
                         <Tooltip
                           cursor={false}
                           formatter={(value: any) => [formatVND(Number(value) || 0), 'Doanh thu']}
-                          labelFormatter={(label) => `Thời gian: ${label}`}
+                          labelFormatter={(label) =>
+                            appliedRevenue.period === 'month'
+                              ? `Ngày: ${label}/${String(appliedRevenue.month).padStart(2, '0')}/${appliedRevenue.year}`
+                              : `Thời gian: ${label}`
+                          }
                         />
                         <Bar
                           dataKey="value"
                           radius={[4, 4, 0, 0]}
-                          maxBarSize={revenuePeriod === 'month' ? 18 : 36}
+                          maxBarSize={appliedRevenue.period === 'month' ? 14 : 36}
                         >
                           {currentRevenueData.map((entry, index) => (
                             <Cell
@@ -970,8 +1093,9 @@ export const ReportsPage: React.FC = () => {
                             <XAxis
                               dataKey="day"
                               stroke="#64748B"
-                              fontSize={11}
+                              fontSize={10}
                               tickLine={false}
+                              interval={0}
                             />
                             <YAxis
                               stroke="#64748B"
@@ -987,9 +1111,11 @@ export const ReportsPage: React.FC = () => {
                                 formatVND(Number(value) || 0),
                                 'Lợi nhuận',
                               ]}
-                              labelFormatter={(label) => `Thời gian: ${label}`}
+                              labelFormatter={(label) =>
+                                `Ngày: ${label}/${String(selectedProfitMonth).padStart(2, '0')}/${selectedProfitYear}`
+                              }
                             />
-                            <Bar dataKey="profit" radius={[4, 4, 0, 0]} maxBarSize={18}>
+                            <Bar dataKey="profit" radius={[4, 4, 0, 0]} maxBarSize={14}>
                               {dailyProfitData.map((entry, index) => (
                                 <Cell
                                   key={`profit-cell-${index}`}
